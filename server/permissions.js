@@ -32,6 +32,8 @@ export const ALL_PERMISSIONS = Object.freeze([
   'servers:write',
   'switches:read',
   'switches:write',
+  'notes:read',
+  'notes:write',
   'credentials:read',
   'credentials:write',
   'credentials:reveal',
@@ -64,6 +66,7 @@ const VIEWER_PERMISSIONS = Object.freeze([
   'devices:read',
   'servers:read',
   'switches:read',
+  'notes:read',
   'reports:read',
   'alerts:read',
   'maintenance:read',
@@ -80,6 +83,7 @@ const OPERATOR_PERMISSIONS = Object.freeze([
   'devices:write',
   'servers:write',
   'switches:write',
+  'notes:write',
   // اپراتور فهرست و مدیریت اعتبارنامه‌ها را دارد، اما نمایش/خروجی رمز خام
   // پیش‌فرض نیست؛ این مجوز فقط با اعطای صریح مدیر به یک کاربر داده می‌شود.
   'credentials:read',

@@ -62,6 +62,12 @@ const RAW_NAV_GROUPS: { id: NavGroupId; label: string; items: Omit<NavItem, 'gro
         description: 'توپولوژی، ارتباط تجهیزات و نقشهٔ شبکه',
         keywords: ['diagram', 'topology', 'توپولوژی'],
       },
+      {
+        to: '/notes',
+        label: 'یادداشت‌ها و مستندات',
+        description: 'یادداشت‌برداری، مستندسازی، پیوند داخلی، پایه‌ها، بوم و خروجی Word/PDF',
+        keywords: ['note', 'notes', 'یادداشت', 'مستند', 'مستندات', 'نگار', 'negar', 'دفترچه'],
+      },
     ],
   },
   {

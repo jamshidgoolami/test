@@ -21,6 +21,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   LogOut,
+  NotebookPen,
 } from 'lucide-react';
 import { useApp, useLiveState } from '../lib/store';
 import { useAuth } from '../lib/auth';
@@ -46,6 +47,7 @@ const NAV_ICONS: Record<string, React.ComponentType<{ size?: number | string; cl
   '/switches': Network,
   '/map': MapIcon,
   '/diagrams': Waypoints,
+  '/notes': NotebookPen,
   '/alerts': Bell,
   '/maintenance': Wrench,
   '/reports': FileBarChart,

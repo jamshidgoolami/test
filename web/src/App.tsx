@@ -26,6 +26,7 @@ const Reports = lazy(() => import('./pages/Reports'));
 const Templates = lazy(() => import('./pages/Templates'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Docs = lazy(() => import('./pages/Docs'));
+const Notes = lazy(() => import('./pages/Notes'));
 const AppHealth = lazy(() => import('./pages/AppHealth'));
 
 export default function App() {
@@ -93,6 +94,8 @@ export default function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/docs" element={<Docs />} />
             <Route path="/docs/*" element={<Docs />} />
+            <Route path="/notes" element={<Notes />} />
+            <Route path="/notes/*" element={<Notes />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </Suspense>

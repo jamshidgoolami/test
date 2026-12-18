@@ -85,6 +85,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // هم‌گام‌سازی تم با انتخاب کاربر در بخش یادداشت‌ها
+  useEffect(() => {
+    const onRequest = (event: Event) => {
+      const detail = (event as CustomEvent<ThemeMode>).detail;
+      if (detail === 'light' || detail === 'dark' || detail === 'system') setMode(detail);
+    };
+    window.addEventListener('nw:theme-request', onRequest);
+    return () => window.removeEventListener('nw:theme-request', onRequest);
+  }, [setMode]);
+
   const toggle = useCallback(() => {
     setMode(dark ? 'light' : 'dark');
   }, [dark, setMode]);

@@ -42,7 +42,15 @@ export function createApplication({ appVersion = 'unknown', tlsState = { enabled
   app.set('json escape', true);
   // بدنهٔ JSON در این برنامه کوچک است (فهرست شناسه‌ها، تنظیمات، موقعیت نقشه) و فایل‌های
   // حجیم از طریق multipart و با محدودیت حجم جداگانه بارگذاری می‌شوند.
-  app.use(express.json({ limit: '2mb', strict: true }));
+  // ماژول یادداشت‌ها (نگار) پشتیبان/محتوای بزرگ‌تری دارد و اعتبارسنجی حجم و
+  // ساختار بدنه را خودش انجام می‌دهد؛ سقف ۲ مگابایتی برنامهٔ اصلی برای آن اعمال نمی‌شود.
+  const netwatchJsonParser = express.json({ limit: '2mb', strict: true });
+  const notesJsonParser = express.json({ limit: '300mb', strict: true });
+  app.use((req, res, next) =>
+    String(req.path || '').startsWith('/api/negar')
+      ? notesJsonParser(req, res, next)
+      : netwatchJsonParser(req, res, next),
+  );
   // فقط وقتی صریحاً پشت پروکسی معکوس هستید فعال کنید؛ در غیر این صورت هدر
   // X-Forwarded-For قابل جعل است و سقف نرخ/حسابرسی را دور می‌زند.
   // فقط وقتی صریحاً پشت پروکسی معکوس هستید فعال کنید؛ در غیر این صورت هدر
@@ -86,7 +94,9 @@ export function createApplication({ appVersion = 'unknown', tlsState = { enabled
   }
 
   app.use('/api', bodyIdleGuard);
-  app.use('/api', validateJsonBody);
+  app.use('/api', (req, res, next) =>
+    String(req.path || '').startsWith('/negar') ? next() : validateJsonBody(req, res, next),
+  );
 
   /**
    * سنجش تأخیر API در همان نقطه‌ای که پاسخ بسته می‌شود. مسیر SSE درخواست دائمی
@@ -164,7 +174,7 @@ export function createApplication({ appVersion = 'unknown', tlsState = { enabled
           "script-src 'self'",
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data: blob:",
-          "font-src 'self'",
+          "font-src 'self' data:",
           "connect-src 'self'",
           // کتابخانهٔ نقشهٔ برداری (MapLibre) کارگر خود را از یک blob می‌سازد
           "worker-src 'self' blob:",

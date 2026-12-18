@@ -1,0 +1,80 @@
+'use client';
+
+import type { ApiErrorBody } from './types';
+import { translate, type TranslationKey } from './i18n';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+interface ApiFetchOptions {
+  method?: string;
+  body?: unknown;
+  formData?: FormData;
+  keepalive?: boolean;
+  signal?: AbortSignal;
+}
+
+export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): Promise<T> {
+  const { method = 'GET', body, formData, keepalive, signal } = options;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: formData
+        ? undefined
+        : body !== undefined
+          ? { 'Content-Type': 'application/json' }
+          : undefined,
+      body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
+      keepalive,
+      signal,
+      cache: 'no-store',
+    });
+  } catch (error) {
+    if ((error as Error)?.name === 'AbortError') throw error;
+    throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the server');
+  }
+
+  let payload: unknown = null;
+  const text = await response.text();
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!response.ok) {
+    const errorBody = (payload as ApiErrorBody | null)?.error;
+    throw new ApiError(
+      response.status,
+      errorBody?.code || 'INTERNAL_ERROR',
+      errorBody?.message || response.statusText || 'Request failed',
+      errorBody?.details,
+    );
+  }
+  return payload as T;
+}
+
+export function errorMessage(error: unknown, locale: 'fa' | 'en'): string {
+  if (error instanceof ApiError) {
+    const key = `err.${error.code}` as TranslationKey;
+    const translated = translate(locale, key);
+    if (translated !== key) return translated;
+    return error.message;
+  }
+  if (error instanceof Error) return error.message;
+  return translate(locale, 'err.INTERNAL_ERROR');
+}

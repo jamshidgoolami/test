@@ -38,6 +38,7 @@ export default {
           800: 'rgb(var(--nw-sun-800) / <alpha-value>)',
         },
         ink: {
+          DEFAULT: 'rgb(var(--nw-ink-800) / <alpha-value>)',
           50: 'rgb(var(--nw-ink-50) / <alpha-value>)',
           100: 'rgb(var(--nw-ink-100) / <alpha-value>)',
           200: 'rgb(var(--nw-ink-200) / <alpha-value>)',
@@ -75,9 +76,22 @@ export default {
         },
         /* رنگ‌های معنایی: در تم تاریک روشن‌تر می‌شوند تا روی سطح تیره خوانا بمانند */
         surface: 'rgb(var(--nw-surface) / <alpha-value>)',
+        'surface-2': 'rgb(var(--nw-ink-50) / <alpha-value>)',
+        canvas: 'rgb(var(--nw-page) / <alpha-value>)',
+        muted: 'rgb(var(--nw-ink-500) / <alpha-value>)',
+        line: {
+          DEFAULT: 'rgb(var(--nw-ink-200) / <alpha-value>)',
+          strong: 'rgb(var(--nw-ink-300) / <alpha-value>)',
+        },
+        primary: {
+          DEFAULT: 'rgb(var(--nw-brand-600) / <alpha-value>)',
+          strong: 'rgb(var(--nw-brand-700) / <alpha-value>)',
+          soft: 'rgb(var(--nw-brand-50) / <alpha-value>)',
+        },
         scrim: 'rgb(var(--nw-scrim) / <alpha-value>)',
         accent: 'rgb(var(--nw-accent) / <alpha-value>)',
         danger: 'rgb(var(--nw-danger) / <alpha-value>)',
+        'danger-soft': 'rgb(var(--nw-red-50) / <alpha-value>)',
         success: 'rgb(var(--nw-success) / <alpha-value>)',
         warning: 'rgb(var(--nw-warning) / <alpha-value>)',
         info: 'rgb(var(--nw-info) / <alpha-value>)',
