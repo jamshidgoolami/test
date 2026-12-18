@@ -18,6 +18,7 @@ import auditRouter from './audit.js';
 import systemRouter from './system.js';
 import docsRouter from './docs.js';
 import serversRouter from './servers.js';
+import switchesRouter from './switches.js';
 
 /** مسیرها را روی app سوار می‌کند؛ فراخوانی دوباره مجاز نیست. */
 export function mountApiRoutes(app) {
@@ -37,4 +38,5 @@ export function mountApiRoutes(app) {
   app.use('/api/system', systemRouter);
   app.use('/api/docs', docsRouter);
   app.use('/api/servers', serversRouter);
+  app.use('/api/switches', switchesRouter);
 }

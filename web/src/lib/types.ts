@@ -175,8 +175,10 @@ export interface Alert {
   id: number;
   deviceId: number | null;
   serverId?: number | null;
+  switchId?: number | null;
   deviceName?: string | null;
   serverName?: string | null;
+  switchName?: string | null;
   deviceIp?: string | null;
   ruleId: number | null;
   ruleName?: string | null;
@@ -255,6 +257,17 @@ export interface MapLayer {
     bounds?: string | null;
     vectorLayers?: { id: string; minzoom?: number; maxzoom?: number }[];
   } | null;
+}
+
+/** یک مکان از فهرست جست‌وجوی سراسری اماکن (نام و مختصات). */
+export interface MapPlace {
+  name: string;
+  /** زیردستهٔ دقیق OMT (مثلاً muslim یا fast_food) */
+  sub: string;
+  /** دستهٔ کلی OMT (مثلاً place_of_worship) */
+  cls: string;
+  lat: number;
+  lng: number;
 }
 
 export interface AppSettings {
@@ -374,7 +387,14 @@ export interface BackupStatus {
   latest: { name: string; createdAt: string; createdAtMs: number; dbBytes: number; integrity: string } | null;
   running: boolean;
   restoring: boolean;
-  restore: { status: string; inProgress: boolean; phase?: string; finishedAt?: number; error?: string; rolledBack?: boolean };
+  restore: {
+    status: string;
+    inProgress: boolean;
+    phase?: string;
+    finishedAt?: number;
+    error?: string;
+    rolledBack?: boolean;
+  };
   policy: { enabled: boolean; intervalHours: number; pruneEnabled: boolean; dailyKeep: number; weeklyKeep: number };
   freeBytes: number;
 }
@@ -560,7 +580,15 @@ export interface DashboardData {
   healthTrend: { day: string; availability: number; checks: number; health: number | null }[];
   avgRttTrend: { day: string; health?: number; avgRtt?: number | null }[];
   recentAlerts: Alert[];
-  degraded: { id: number; name: string; ip: string; status: DeviceStatus; avgRtt: number | null; lossPct: number; uptime: number | null }[];
+  degraded: {
+    id: number;
+    name: string;
+    ip: string;
+    status: DeviceStatus;
+    avgRtt: number | null;
+    lossPct: number;
+    uptime: number | null;
+  }[];
   typeDistribution: { label: string; count: number; offline: number; warning: number }[];
   breakdowns: {
     type: DeviceBreakdownRow[];
@@ -591,7 +619,14 @@ export interface DashboardData {
   }[];
   lastStatusChangeAt: number | null;
   engine: EngineStatus;
-  settings: { siteName: string; latencyThreshold: number; lossThreshold: number; chartRange: ChartRange; engineMode: string; calendar: string };
+  settings: {
+    siteName: string;
+    latencyThreshold: number;
+    lossThreshold: number;
+    chartRange: ChartRange;
+    engineMode: string;
+    calendar: string;
+  };
   generatedAt: number;
 }
 
@@ -775,7 +810,13 @@ export interface AppHealthData {
     overall: LatencyStats;
     routes: { route: string; count: number; p50: number; p95: number; p99: number; max: number }[];
   };
-  backup: { enabled: boolean; lastBackupAt: number | null; count: number; running: boolean; intervalHours: number | null } | null;
+  backup: {
+    enabled: boolean;
+    lastBackupAt: number | null;
+    count: number;
+    running: boolean;
+    intervalHours: number | null;
+  } | null;
   retention: {
     lastStatus: string;
     lastRunAt: number | null;
@@ -1078,7 +1119,8 @@ export interface DiagramAttachment {
 /* ------------------------- مخزن اعتبارنامه ------------------------- */
 
 /** نوع اعتبارنامهٔ تجهیز؛ با فهرست سمت سرور هم‌خوان است. */
-export type CredentialKind = 'ssh' | 'https' | 'telnet' | 'snmp' | 'console' | 'wifi' | 'api' | 'database' | 'mail' | 'other';
+export type CredentialKind =
+  'ssh' | 'https' | 'telnet' | 'snmp' | 'console' | 'wifi' | 'api' | 'database' | 'mail' | 'other';
 
 /**
  * یک ردیف مخزن اعتبارنامه. رمز هرگز در فهرست/جزئیات برنمی‌گردد؛ فقط
@@ -1483,3 +1525,210 @@ export interface ServerMutationResult {
 }
 
 export type ServerInput = Record<string, unknown>;
+
+/* ------------------------- پایش سوییچ‌ها ------------------------- */
+/**
+ * مدل‌های پشتیبانی‌شده. «خانواده» فقط نحوهٔ خواندن MIB و برچسب پورت‌ها را عوض
+ * می‌کند؛ بقیهٔ رابط کاربری یکسان می‌ماند. `generic` برای سوییچ‌هایی است که
+ * فقط MIB استاندارد IF-MIB را پاسخ می‌دهند.
+ */
+export type SwitchFamily = 'cbs350' | 'catalyst9200' | 'generic';
+
+export type SwitchHealth = 'ok' | 'warning' | 'critical' | 'unknown';
+
+/**
+ * وضعیت نمایشی هر پورت. این پنج حالت از سه منبع SNMP ساخته می‌شوند:
+ * ifAdminStatus، ifOperStatus و شمارنده‌های خطا/ترافیک.
+ */
+export type SwitchPortState = 'active' | 'idle' | 'down' | 'disabled' | 'error';
+
+export interface SwitchPortCounts {
+  total: number;
+  up: number;
+  active: number;
+  idle: number;
+  down: number;
+  disabled: number;
+  error: number;
+}
+
+export interface SwitchSystem {
+  sysName: string;
+  sysDescr: string;
+  sysObjectId: string;
+  serial: string;
+  firmware: string;
+  hardware: string;
+  uptimeSec: number | null;
+  bootAt: number | null;
+  mgmtVlan: number;
+  mgmtIp: string;
+  snmpUser: string;
+  snmpAuth: string;
+  snmpPriv: string;
+  snmpProfile: string;
+  pollIntervalSec: number;
+  timeoutMs: number;
+  retries: number;
+  stackMembers: number;
+  poeBudgetW: number | null;
+  poeUsedW: number | null;
+  tempC: number | null;
+  psuStatus: 'ok' | 'degraded';
+  fanStatus: 'ok' | 'fail';
+}
+
+export interface SwitchPort {
+  /** ifIndex واقعی سوییچ؛ کلید پایدار برای تاریخچه */
+  index: number;
+  /** شمارهٔ عضو استک؛ برای سوییچ مستقل همیشه ۱ است */
+  member: number;
+  /** همان برچسبی که سوییچ گزارش می‌کند؛ عمداً ترجمه نمی‌شود */
+  name: string;
+  short: string;
+  kind: 'copper' | 'sfp';
+  adminUp: boolean;
+  operUp: boolean;
+  state: SwitchPortState;
+  speedMbps: number | null;
+  duplex: 'full' | 'half' | null;
+  vlan: number | null;
+  vlanMode: 'access' | 'trunk';
+  alias: string;
+  macCount: number;
+  rxBps: number | null;
+  txBps: number | null;
+  errors: number;
+  discards: number;
+  crcErrors: number;
+  poeWatts: number | null;
+  lastChangeAt: number | null;
+  flapCount: number;
+}
+
+export interface SwitchMacEntry {
+  mac: string;
+  port: number;
+  portName: string;
+  vlan: number;
+  type: 'dynamic' | 'static';
+  ageSec: number;
+  vendor: string;
+  duplicate: boolean;
+}
+
+export interface SwitchEvent {
+  id: string;
+  at: number;
+  severity: 'info' | 'warning' | 'critical';
+  kind: 'link' | 'snmp' | 'poe' | 'error';
+  port: string | null;
+  message: string;
+}
+
+export interface SwitchPortTrafficPoint {
+  t: number;
+  rx: number | null;
+  tx: number | null;
+}
+
+export interface SwitchPortTraffic {
+  port: number;
+  from: number;
+  to: number;
+  /** فاصلهٔ نمونه‌ها؛ در حالت ۱ ساعته ۶۰٬۰۰۰ میلی‌ثانیه */
+  bucketMs: number;
+  points: SwitchPortTrafficPoint[];
+}
+
+export interface SwitchSummary {
+  id: number;
+  name: string;
+  ip: string;
+  family: SwitchFamily;
+  model: string;
+  location: string;
+  role: string;
+  enabled: boolean;
+  health: SwitchHealth;
+  stale: boolean;
+  lastPollAt: number | null;
+  lastPollOk: boolean | null;
+  lastPollError: string;
+  counts: SwitchPortCounts;
+  rxBps: number;
+  txBps: number;
+  macCount: number;
+  openAlerts: number;
+  firmware: string;
+  uptimeSec: number | null;
+  mgmtVlan: number;
+  /** منبع داده: `snmp` برای دادهٔ واقعی سرور، `demo` برای دادهٔ نمایشی صفحهٔ سوییچ */
+  source: 'snmp' | 'demo';
+}
+
+export interface SwitchDetail extends SwitchSummary {
+  system: SwitchSystem;
+  ports: SwitchPort[];
+  macs: SwitchMacEntry[];
+  events: SwitchEvent[];
+}
+
+/* ------------------------------------------------------------------ */
+/* API پایش سوییچ                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface SwitchSpark {
+  rx: number[];
+  tx: number[];
+}
+
+export interface SwitchListItem extends SwitchSummary {
+  spark?: SwitchSpark;
+}
+
+export interface SwitchList {
+  items: SwitchListItem[];
+  generatedAt: number;
+}
+
+export interface SwitchSeriesBucket {
+  t: number[];
+  rx: (number | null)[];
+  tx: (number | null)[];
+}
+
+export interface SwitchSeries {
+  bucketMs: number;
+  from: number;
+  to: number;
+  series: Record<string, SwitchSeriesBucket>;
+}
+
+export type SwitchDiagnoseStep = 'udp' | 'engine' | 'auth' | 'ifCount' | 'sampleWalk';
+
+export interface SwitchDiagnoseResult {
+  ok: boolean;
+  steps: { step: SwitchDiagnoseStep; ok: boolean; ms: number; detail: string }[];
+  durationMs: number;
+  errorCode?: string;
+}
+
+export interface SwitchInput {
+  name: string;
+  host: string;
+  family: SwitchFamily;
+  model?: string;
+  location?: string;
+  role?: string;
+  mgmtVlan?: number | null;
+  pollIntervalSec?: number;
+  timeoutMs?: number;
+  retries?: number;
+  snmpUser: string;
+  authProto?: string;
+  privProto?: string;
+  authKey?: string;
+  privKey?: string;
+  enabled?: boolean;
+}

@@ -18,6 +18,7 @@ import { engine } from './engine.js';
 import { logEvent } from './logger.mjs';
 import { startBackupScheduler } from './backup.js';
 import { startServerPoller } from './server-monitoring/poller.js';
+import { startSwitchPoller } from './switch-monitoring/poller.js';
 import { startRetentionScheduler } from './retention.js';
 import { startSessionSweeper } from './auth.js';
 import { startSampling } from './metrics.js';
@@ -143,6 +144,9 @@ export function createServerRuntime({ app, tlsState = { enabled: false, files: n
     // سرورها را همهٔ نمونه‌ها می‌توانند Poll کنند؛ last_poll_at در DB از
     // Poll دوباره در همان بازه جلوگیری می‌کند. Agent مستقل از این زمان‌بند است.
     startServerPoller();
+    // سوییچ‌ها هم مثل سرورها با last_poll_at مشترک در DB هم‌زمان‌سازی می‌شوند؛
+    // NETWATCH_SWITCH_POLL=0 آن را خاموش می‌کند (مثلاً در محیط تست).
+    startSwitchPoller();
     if (config.host !== '127.0.0.1' && config.host !== 'localhost') {
       console.log(`  توجه: این سرویس روی ${config.host} منتشر شده است؛`);
       console.log('        ورود الزامی است و مجوزها بر اساس نقش (Administrator/Operator/Viewer) اعمال می‌شوند.');

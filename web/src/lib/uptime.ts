@@ -222,7 +222,139 @@ export function clippedOutages(outages: Outage[], from: number, to: number, now 
   return out;
 }
 
-export interface RangeStats {
+export interface TimeRun<S extends string = UptimeState> {
+  from: number;
+  to: number;
+  state: S;
+}
+
+/**
+ * بازه‌های پیوستهٔ هم‌وضعیت را در یک بازه ادغام می‌کند تا نمودار برای هر
+ * تغییر وضعیت یک عنصر داشته باشد، نه یک عنصر برای هر باکت. با `maxGapMs`
+ * فاصله‌های کوچک (مثل یک باکت گم‌شده) هم رد می‌شوند.
+ */
+export function mergeSameState<S extends string>(segments: TimeRun<S>[], maxGapMs = 0): TimeRun<S>[] {
+  const sorted = segments
+    .filter((segment) => segment.to > segment.from)
+    .sort((a, b) => a.from - b.from);
+  const runs: TimeRun<S>[] = [];
+  for (const segment of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && last.state === segment.state && segment.from - last.to <= maxGapMs) {
+      if (segment.to > last.to) last.to = segment.to;
+      continue;
+    }
+    runs.push({ ...segment });
+  }
+  return runs;
+}
+
+export interface OutageLike {
+  startedAt: number;
+  endedAt: number | null;
+}
+
+export interface OutageBlock<T extends OutageLike = Outage> {
+  from: number;
+  to: number;
+  outages: T[];
+}
+
+/**
+ * قطعی‌های پشت‌سرهم را (با فاصلهٔ کمتر از `maxGapMs`) یک بلوک می‌بیند.
+ * لرزش‌های چندثانیه‌ای در نمودار یک قطعهٔ قرمز پیوسته می‌شوند و تعداد
+ * رکوردهای داخل همان بلوک برای نمایش «۲ قطعی پشت‌سرهم» حفظ می‌شود.
+ */
+export function mergeOutageBlocks<T extends OutageLike>(
+  outages: T[],
+  now = Date.now(),
+  maxGapMs = 0
+): OutageBlock<T>[] {
+  const spans = outages
+    .map((outage) => ({ outage, from: outage.startedAt, to: outage.endedAt ?? now }))
+    .filter((span) => span.to > span.from)
+    .sort((a, b) => a.from - b.from);
+  const blocks: OutageBlock<T>[] = [];
+  for (const span of spans) {
+    const last = blocks[blocks.length - 1];
+    if (last && span.from - last.to <= maxGapMs) {
+      last.to = Math.max(last.to, span.to);
+      last.outages.push(span.outage);
+      continue;
+    }
+    blocks.push({ from: span.from, to: span.to, outages: [span.outage] });
+  }
+  return blocks;
+}
+
+export interface OutageCluster<T extends OutageLike = Outage> extends OutageBlock<T> {
+  /** مجموع زمان قطع داخل خوشه (بدون درزهای بازگشت). */
+  downMs: number;
+  /** مجموع زمان بازگشت بین قطعی‌های خوشه؛ همان درزهایی که نباید پاک شوند. */
+  gapMs: number;
+  shortestMs: number;
+  longestMs: number;
+}
+
+/**
+ * خوشه‌بندی قطعی‌های پشت‌سرهم با آستانهٔ «دیده‌نشدنی» (کمتر از چند پیکسل).
+ * برخلاف ادغام ساده، مدت قطعی و مدت بازگشت را جدا نگه می‌دارد تا خوشهٔ هشت
+ * قطعی بیست‌ثانیه‌ای با یک قطعی هشت‌دقیقه‌ای اشتباه نشود.
+ */
+export function clusterOutages<T extends OutageLike>(
+  outages: T[],
+  now = Date.now(),
+  maxGapMs = 0
+): OutageCluster<T>[] {
+  return mergeOutageBlocks(outages, now, maxGapMs).map((block) => {
+    const spans = block.outages.map((outage) => (outage.endedAt ?? now) - outage.startedAt);
+    const downMs = spans.reduce((sum, span) => sum + span, 0);
+    return {
+      ...block,
+      downMs,
+      gapMs: Math.max(0, block.to - block.from - downMs),
+      shortestMs: spans.length ? Math.min(...spans) : 0,
+      longestMs: spans.length ? Math.max(...spans) : 0,
+    };
+  });
+}
+
+/**
+ * آستانهٔ ادغام بر اساس عرض واقعی نوار: فاصله‌ای که روی صفحه به چند پیکسل
+ * نمی‌رسد، «همان رویداد» دیده می‌شود. با بزرگ‌نمایی، آستانه خودکار کوچک می‌شود.
+ */
+export function mergeGapForWidth(minPx: number, spanMs: number, widthPx: number): number {
+  if (!(minPx > 0) || !(spanMs > 0) || !(widthPx > 0)) return 0;
+  return (minPx / widthPx) * spanMs;
+}
+
+export interface OutagePiece {
+  from: number;
+  to: number;
+  /** down = قطع، gap = بازگشت کوتاه وسط خوشه */
+  state: 'down' | 'gap';
+}
+
+/** قطعه‌های داخلی یک خوشه به ترتیب زمان، با درزهای بازگشت بین آن‌ها. */
+export function outagePieces<T extends OutageLike>(cluster: OutageBlock<T>, now = Date.now()): OutagePiece[] {
+  const spans = cluster.outages
+    .map((outage) => ({ from: outage.startedAt, to: outage.endedAt ?? now }))
+    .sort((a, b) => a.from - b.from);
+  const pieces: OutagePiece[] = [];
+  let cursor = cluster.from;
+  for (const span of spans) {
+    const from = Math.max(span.from, cluster.from);
+    const to = Math.min(span.to, cluster.to);
+    if (to <= from) continue;
+    if (from > cursor) pieces.push({ from: cursor, to: from, state: 'gap' });
+    pieces.push({ from, to, state: 'down' });
+    cursor = Math.max(cursor, to);
+  }
+  if (cursor < cluster.to) pieces.push({ from: cursor, to: cluster.to, state: 'gap' });
+  return pieces;
+}
+
+export interface RangeStats {
   uptime: number | null;
   samples: number;
   downSamples: number;

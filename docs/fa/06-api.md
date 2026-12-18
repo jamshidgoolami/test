@@ -361,7 +361,105 @@ curl -b cookies.txt 'http://localhost:8787/api/devices/17/series?range=24h'
 
 ---
 
-## ۷. داشبورد و گزارش‌ها
+## ۷. سوییچ‌ها (SNMPv3، فقط خواندن)
+
+مجوز: `switches:read` برای همهٔ نقش‌ها، `switches:write` برای operator به بالا. همهٔ پاسخ‌ها `Cache-Control: no-store` هستند و هیچ کلید SNMP برنمی‌گردانند.
+
+| متد | مسیر | مجوز | کار |
+| --- | --- | --- | --- |
+| GET | `/api/switches?q=&health=&family=` | read | فهرست خلاصه، با `spark` ۳۰ نقطه‌ای هر سوییچ |
+| GET | `/api/switches/models` | read | مدل‌های شناخته‌شده برای dropdown |
+| POST | `/api/switches/test` | write | **آزمون اتصال بدون ذخیره**؛ بدنه همان بدنهٔ ایجاد |
+| POST | `/api/switches` | write | ایجاد سوییچ + Poll اولیه |
+| GET | `/api/switches/:id` | read | جزئیات: `summary` + `system` + `ports` + `macs` + `events` |
+| PATCH | `/api/switches/:id` | write | ویرایش (نام، IP، مدل، بازه، اعتبارنامه) |
+| DELETE | `/api/switches/:id` | write | حذف (پورت، متریک و هشدارها cascade) |
+| POST | `/api/switches/:id/test` | write | آزمون اتصال با اعتبارنامهٔ **ذخیره‌شده** |
+| POST | `/api/switches/:id/collect` | write | یک Poll دستی هم‌زمان |
+| GET | `/api/switches/:id/ports` | read | فهرست پورت‌ها |
+| PATCH | `/api/switches/:id/ports/:ifIndex/watch` | write | فقط یک پرچم در **پایگاه‌دادهٔ ما**؛ هیچ نوشتنی روی سوییچ نیست |
+| GET | `/api/switches/:id/series?range=&ports=` | read | سری زمانی گروهی همهٔ پورت‌ها |
+| GET | `/api/switches/:id/macs` | read | MACهای یادگرفته‌شده (+ `duplicate`) |
+| GET | `/api/switches/:id/neighbors` | read | همسایه‌های LLDP/CDP |
+| GET | `/api/switches/:id/polls` | read | تاریخچهٔ دسترسی‌های SNMP (موفق و ناموفق) |
+
+**بدنهٔ ایجاد:**
+
+```json
+{
+  "name": "SW-FLOOR-1",
+  "host": "10.20.99.11",
+  "family": "cbs350",
+  "model": "CBS350-24P-4G",
+  "location": "طبقهٔ اول",
+  "role": "access",
+  "mgmtVlan": 99,
+  "pollIntervalSec": 60,
+  "timeoutMs": 1500,
+  "retries": 1,
+  "snmpUser": "netwatch-ro",
+  "authProto": "sha256",
+  "privProto": "aes256",
+  "authKey": "…",
+  "privKey": "…"
+}
+```
+
+قواعد اعتبارسنجی:
+
+* `family` یکی از `cbs350` / `catalyst9200`. مدل از `family` و `sysDescr` تشخیص داده می‌شود.
+* `authProto` مجاز: `sha256` (پیش‌فرض)، `sha`, `sha512`, `md5`. `privProto`: `aes256` (پیش‌فرض)، `aes`, `des`. **پیش‌فرض‌ها امن‌اند؛ `md5`/`des`/`sha` در UI برچسب «قدیمی» دارند.**
+* `host` یکتا است؛ تکرار `409`.
+* `pollIntervalSec` ۳۰..۳۰۰، `timeoutMs` ۵۰۰..۳۰۰۰۰، `retries` ۰..۵ — خارج از بازه به **نزدیک‌ترین مرز** می‌چسبد.
+* `authKey`/`privKey` در پاسخ هرگز برنمی‌گردند. در `PATCH`، رشتهٔ خالی یعنی «تغییر نده».
+* سطح امنیتی همیشه `authPriv` است؛ `noAuthNoPriv`/`authNoPriv` در زمان اجرا رد می‌شوند (`SNMP_AUTHPRIV_REQUIRED`).
+
+**نمونهٔ پاسخ فهرست:**
+
+```json
+{
+  "items": [
+    {
+      "id": 1, "name": "SW-FLOOR-1", "ip": "10.20.99.11",
+      "family": "cbs350", "model": "CBS350-24P-4G",
+      "health": "ok", "stale": false, "lastPollAt": 1765000000000,
+      "counts": { "total": 28, "up": 21, "down": 7, "active": 18, "idle": 3, "error": 0 },
+      "rxBps": 412000000, "txBps": 96000000, "macCount": 143, "openAlerts": 0,
+      "spark": { "rx": [0, 12, 40], "tx": [0, 3, 9] }
+    }
+  ],
+  "generatedAt": 1765000000000
+}
+```
+
+`counts` در **کلاینت** از `ports` محاسبه نمی‌شود؛ خود سرور در `publicSummary` جمع می‌زند تا فهرست یک کوئری باشد. نمودار `spark` از `sparklinesFor(ids, 30)` می‌آید.
+
+**سری زمانی پورت‌ها:**
+
+```json
+{
+  "bucketMs": 60000,
+  "from": 1764996400000,
+  "to": 1765000000000,
+  "series": {
+    "1": { "t": [1764996400000], "rx": [1000], "tx": [500] }
+  }
+}
+```
+
+کلید `series` رشتهٔ `ifIndex` است، نه نام پورت: نام ممکن است در firmware تغییر کند. `null` در `rx`/`tx` یعنی «داده‌ای برای این سطل نداریم» — نه صفر.
+
+**سه اندپوینت که عمداً وجود ندارد:**
+
+| مسیر | چرا نیست |
+| --- | --- |
+| `GET /:id/ports/:ifIndex/series` | نمودار تک‌پورت همان `series?ports=<ifIndex>` است؛ دو مسیر برای یک کار یعنی دو رفتار. |
+| `GET /:id/events` | رویدادها در `getSwitchDetail` برمی‌گردند؛ مسیر جدا مصرف‌کننده ندارد. |
+| `GET /:id/polls?range=` | حجم `switch_polls` کوچک است و فیلتر بازه سودی ندارد. |
+
+---
+
+## ۸. داشبورد و گزارش‌ها
 
 | متد | مسیر | مجوز | کار |
 | --- | --- | --- | --- |
@@ -396,7 +494,7 @@ curl -b cookies.txt 'http://localhost:8787/api/reports/summary?range=30d&group=1
 
 ---
 
-## ۸. عملیات (هشدار، تعمیرات، موتور، تنظیمات)
+## ۹. عملیات (هشدار، تعمیرات، موتور، تنظیمات)
 
 مسیرهای این گروه روی `/api` سوار می‌شوند و با
 `routePermission({read:'ops:read', write:'ops:write'})` محافظت می‌شوند؛ مسیرهای
@@ -498,7 +596,7 @@ curl -b cookies.txt -X PUT http://localhost:8787/api/settings \
 
 ---
 
-## ۹. گروه‌ها، تگ‌ها و لایه‌های نقشه
+## ۱۰. گروه‌ها، تگ‌ها و لایه‌های نقشه
 
 مجوز: `inventory:read` / `inventory:write`.
 
@@ -532,7 +630,7 @@ curl -b cookies.txt -X DELETE 'http://localhost:8787/api/groups/4?moveTo=1' \
 
 ---
 
-## ۱۰. نشانه‌های نقشه (Markers)
+## ۱۱. نشانه‌های نقشه (Markers)
 
 مجوز: `markers:read` / `markers:write`.
 
@@ -555,7 +653,7 @@ curl -b cookies.txt -X DELETE 'http://localhost:8787/api/groups/4?moveTo=1' \
 
 ---
 
-## ۱۱. حسابرسی
+## ۱۲. حسابرسی
 
 | متد | مسیر | مجوز |
 | --- | --- | --- |
@@ -584,7 +682,28 @@ curl -b cookies.txt 'http://localhost:8787/api/audit?page=1&pageSize=50&action=a
 
 ---
 
-## ۱۲. پایگاه‌داده، Retention و پشتیبان‌گیری
+## ۱۳. کتابخانهٔ مستندات
+
+| متد | مسیر | مجوز | کار |
+| --- | --- | --- | --- |
+| GET | `/api/docs` | نشست معتبر | فهرست گروه‌ها و همهٔ سندها با متن کامل Markdown |
+| GET | `/api/docs/assets/:name` | نشست معتبر | تصویر مستندات از `docs/fa/assets/` |
+
+`GET /api/docs` کل کتابخانه را یک‌جا برمی‌گرداند (`Cache-Control: private, max-age=60`)؛ برای ~۴۰ سند فارسی، حجم چند صد کیلوبایت است و صفحه‌بندی لازم ندارد. هر سند `id`، `slug`، `title`، `content`، `headings`، `words` و `readingMinutes` دارد.
+
+### تصاویر
+
+`express.static` فقط `dist` را سرو می‌کند، پس `![](assets/x.png)` در کتابخانهٔ درون‌برنامه‌ای به ۴۰۴ می‌خورد. مسیر `GET /api/docs/assets/:name` همین شکاف را پر می‌کند:
+
+* نام فایل با regex محدود است (`^[a-z0-9][a-z0-9._-]*\.(png|jpe?g|webp|gif|svg)$`)؛ فقط تصویر، هیچ `.js`/`.md`/`.env`.
+* مسیر نهایی هم بررسی می‌شود که داخل `docs/fa/assets` بماند — حتی اگر نام عجیب باشد، `../` و کدگذاری `%2e%2e%2f` به ۴۰۴ می‌خورند.
+* پاسخ `Cache-Control: private, max-age=300` است؛ هیچ فایلی با کش عمومی CDN نمی‌رود.
+
+در سمت کلاینت، `renderMarkdown` تصاویر نسبی `assets/...` را به همین مسیر بازنویسی می‌کند و `loading="lazy"` می‌گذارد، چون اسکرین‌شات‌های این پروژه بلند هستند (تا ۲۰٬۰۰۰ پیکسل در نمای موبایل).
+
+---
+
+## ۱۴. پایگاه‌داده، Retention و پشتیبان‌گیری
 
 | متد | مسیر | مجوز | کار |
 | --- | --- | --- | --- |
@@ -618,7 +737,7 @@ curl -b cookies.txt -X POST http://localhost:8787/api/system/backups \
 
 ---
 
-## ۱۳. نمونهٔ جریان کامل با `curl`
+## ۱۵. نمونهٔ جریان کامل با `curl`
 
 ```bash
 BASE=http://localhost:8787
@@ -635,7 +754,7 @@ curl -s -b cookies.txt -H "X-CSRF-Token: $CSRF" -X POST "$BASE/api/engine/check-
 
 ---
 
-## ۱۴. محدودیت‌ها و نکات
+## ۱۶. محدودیت‌ها و نکات
 
 - **بدون نسخه‌بندی مسیر:** تغییر شکننده در قرارداد، نیاز به هم‌زمان‌سازی کلاینت دارد.
 - **بدون API Key:** همهٔ دسترسی‌ها مبتنی بر کوکی نشست و CSRF هستند؛ اتوماسیون

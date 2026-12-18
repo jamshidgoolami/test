@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { DocDocument } from '../src/lib/types.ts';
-import { highlightText, resolveDocLink, searchDocs, slugifyHeading } from '../src/lib/docs.ts';
+import { docsAssetUrl, highlightText, resolveDocLink, searchDocs, slugifyHeading } from '../src/lib/docs.ts';
 
 const docs: DocDocument[] = [
   {
@@ -64,4 +64,27 @@ test('highlight keeps exact source text and marks the query', () => {
 test('heading slug is stable for Persian and mixed headings', () => {
   assert.equal(slugifyHeading('۱. نصب و راه‌اندازی'), '۱-نصب-و-راه-اندازی');
   assert.equal(slugifyHeading('Backend / API'), 'backend-api');
+});
+
+test('docs images resolve to the served asset route', () => {
+  assert.equal(docsAssetUrl('assets/switch-list-light.png'), '/api/docs/assets/switch-list-light.png');
+  assert.equal(docsAssetUrl('./assets/a_b.c-1.webp'), '/api/docs/assets/a_b.c-1.webp');
+  assert.equal(docsAssetUrl('diagram.svg'), '/api/docs/assets/diagram.svg');
+});
+
+test('docs images reject absolute, traversal and non-image sources', () => {
+  for (const bad of [
+    '',
+    'https://evil.example/x.png',
+    '//cdn.example/x.png',
+    '/assets/x.png',
+    'data:image/png;base64,AAAA',
+    '../secrets/x.png',
+    'assets/../../.env',
+    'assets/app.js',
+    'assets/x.png.svg.js',
+    'assets/%2e%2e%2fdb.js',
+  ]) {
+    assert.equal(docsAssetUrl(bad), null, `${bad} must not be rewritten`);
+  }
 });

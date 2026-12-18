@@ -7,9 +7,9 @@
  * شبیه یک نقشهٔ خواناست: آب آبی، پارک سبز، شبکهٔ راه با سلسله‌مراتب و حاشیه،
  * ساختمان خاکستری و مرز خط‌چین.
  *
- * برچسب‌های متنی (نام خیابان‌ها و اماکن) با فونت SDF محلی رسم می‌شوند؛ فایل‌های
- * گلیف در `web/public/glyphs` ساخته شده‌اند و استایل از همان‌جا می‌خواند، پس
- * نقشه برای نوشتن فارسی هم آفلاین می‌ماند. نام شهرها/استان‌ها را همچنان
+ * نام خیابان‌ها با فونت SDF محلی رسم می‌شود؛ فایل‌های گلیف در
+ * `web/public/glyphs` ساخته شده‌اند و استایل از همان‌جا می‌خواند، پس نقشه برای
+ * نوشتن فارسی هم آفلاین می‌ماند. نام شهرها/استان‌ها و اماکن (با آیکون دسته) را
  * لایهٔ برچسب HTML در MapPage می‌نویسد (زیر نشانگرهای تجهیزات).
  */
 import type { MapLayer } from './types';
@@ -18,6 +18,13 @@ const SOURCE = 'netwatch';
 
 /** شناسهٔ لایهٔ نامرئیای که فقط برای یافتن نقاط نام‌ها استفاده می‌شود. */
 export const LABEL_ANCHOR_LAYER = 'label-anchor-place';
+
+/**
+ * شناسهٔ لایهٔ نامرئی اماکن: نقاط لایهٔ poi برای رسم آیکون دسته و نام در
+ * MapPage قابل پرس‌وجو می‌شوند؛ خود متن با گلیف SDF رسم نمی‌شود تا آیکون و
+ * نام همیشه با هم دیده شوند.
+ */
+export const POI_ANCHOR_LAYER = 'label-anchor-poi';
 
 /**
  * فونت SDF برای برچسب‌های نقشه. فایل‌های گلیف به‌صورت محلی در
@@ -385,26 +392,16 @@ export function buildVectorStyle(layer: MapLayer) {
     });
   }
 
-  // برچسب اماکن (POI): فقط نام‌دارها، با اولویت بر اساس rank تا در شلوغی
-  // مهم‌ها زیر مهم‌ها گم نشوند.
+  // اماکن (POI): نقطه‌ها به‌صورت نامرئی رندر می‌شوند تا MapPage آیکون دسته و
+  // نام را با هم به‌شکل HTML روی نقشه بنویسد (مثل نقشه‌های آفلاین شناخته‌شده).
   if (has('poi')) {
     layers.push({
-      id: 'poi-name',
-      type: 'symbol',
+      id: POI_ANCHOR_LAYER,
+      type: 'circle',
       source: SOURCE,
       'source-layer': 'poi',
       minzoom: 14,
-      filter: ['any', ['has', 'name'], ['has', 'name:fa']],
-      layout: {
-        'text-field': NAME_FIELD,
-        'text-font': [LABEL_FONT],
-        'text-size': byZoom([14, 10.5, 17, 12, 19, 13.5]),
-        'text-padding': 3,
-        'text-anchor': 'center',
-        'text-max-width': 8,
-        'symbol-sort-key': ['to-number', ['get', 'rank'], 99],
-      },
-      paint: labelPaint,
+      paint: { 'circle-radius': 0.4, 'circle-color': '#000000', 'circle-opacity': 0.01 },
     });
   }
 

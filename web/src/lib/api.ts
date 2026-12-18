@@ -35,6 +35,7 @@ import type {
   MttrReport,
   MaintenanceRecord,
   MapLayer,
+  MapPlace,
   MapMarker,
   MarkerType,
   OutageTimelineData,
@@ -50,6 +51,12 @@ import type {
   ServerSensorSeries,
   ServerSeries,
   Site,
+  SwitchDetail,
+  SwitchDiagnoseResult,
+  SwitchInput,
+  SwitchList,
+  SwitchSeries,
+  SwitchSummary,
   SimultaneousData,
   StatusData,
   Tag,
@@ -363,6 +370,40 @@ export const api = {
   appHealth: (signal?: AbortSignal) => request<AppHealthData>('/system/app-health', { signal }),
 
   /* ---------------- پایش سرورها ---------------- */
+  /* ---------------- سوییچ‌ها ---------------- */
+  switches: (signal?: AbortSignal) => request<SwitchList>('/switches', { signal }),
+  switchDetail: (id: number, signal?: AbortSignal) => request<SwitchDetail>(`/switches/${id}`, { signal }),
+  switchSeries: (id: number, range = '1h', signal?: AbortSignal) =>
+    request<SwitchSeries>(`/switches/${id}/series?range=${encodeURIComponent(range)}`, { signal }),
+  createSwitch: (body: SwitchInput) =>
+    request<SwitchSummary>('/switches', { method: 'POST', body: JSON.stringify(body) }),
+  updateSwitch: (id: number, body: Partial<SwitchInput>) =>
+    request<SwitchSummary>(`/switches/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteSwitch: (id: number) => request<void>(`/switches/${id}`, { method: 'DELETE' }),
+  testSwitch: (body: Partial<SwitchInput>) =>
+    request<SwitchDiagnoseResult>('/switches/test', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      timeoutMs: LONG_TIMEOUT_MS,
+    }),
+  testSavedSwitch: (id: number) =>
+    request<SwitchDiagnoseResult>(`/switches/${id}/test`, {
+      method: 'POST',
+      body: '{}',
+      timeoutMs: LONG_TIMEOUT_MS,
+    }),
+  collectSwitch: (id: number) =>
+    request<{ ok: boolean; durationMs: number; detail: SwitchDetail }>(`/switches/${id}/collect`, {
+      method: 'POST',
+      body: '{}',
+      timeoutMs: LONG_TIMEOUT_MS,
+    }),
+  setSwitchPortWatch: (id: number, ifIndex: number, watch: boolean) =>
+    request<{ ok: boolean }>(`/switches/${id}/ports/${ifIndex}/watch`, {
+      method: 'PATCH',
+      body: JSON.stringify({ watch }),
+    }),
+
   servers: (signal?: AbortSignal) => request<ServerList>('/servers', { signal }),
   server: (id: number, signal?: AbortSignal) => request<ServerDetail>(`/servers/${id}`, { signal }),
   createServer: (body: ServerInput) =>
@@ -603,6 +644,9 @@ export const api = {
     return uploadFile<{ layer: MapLayer; info: { tileCount: number | null; format: string } }>('/layers/upload', fd, options);
   },
   layerInfo: (id: number) => request<{ layer: MapLayer; info: unknown }>(`/layers/${id}/info`),
+  /** جست‌وجوی نام اماکن در کل نقشه (از فهرست آفلاین ساخته‌شده روی سرور). */
+  mapPlaces: (layerId: number, q: string, signal?: AbortSignal) =>
+    request<{ items: MapPlace[]; total: number }>(`/layers/${layerId}/places${qs({ q })}`, { signal }),
 
   /* ---------------- علامت‌های نقشه ---------------- */
   markerTypes: (signal?: AbortSignal) => request<{ items: MarkerType[] }>('/marker-types', { signal }),

@@ -45,6 +45,12 @@ const RAW_NAV_GROUPS: { id: NavGroupId; label: string; items: Omit<NavItem, 'gro
         keywords: ['server', 'سرور', 'supermicro', 'redfish', 'ipmi', 'bmc', 'cpu', 'ram', 'دما'],
       },
       {
+        to: '/switches',
+        label: 'پایش سوییچ‌ها',
+        description: 'وضعیت پورت‌ها، ترافیک یک‌ساعته، جدول MAC و رویدادهای سوییچ‌های سیسکو',
+        keywords: ['switch', 'سوئیچ', 'سوییچ', 'cbs350', 'catalyst', 'snmp', 'mac', 'پورت', 'port'],
+      },
+      {
         to: '/map',
         label: 'نقشه شبکه',
         description: 'موقعیت جغرافیایی و وضعیت تجهیزات روی نقشه',

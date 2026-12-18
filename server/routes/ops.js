@@ -21,8 +21,10 @@ function serializeAlert(a) {
     id: a.id,
     deviceId: a.device_id,
     serverId: a.server_id ?? null,
+    switchId: a.switch_id ?? null,
     deviceName: a.deviceName,
     serverName: a.serverName ?? null,
+    switchName: a.switchName ?? null,
     deviceIp: a.deviceIp,
     ruleId: a.rule_id,
     ruleName: a.ruleName,
@@ -64,10 +66,16 @@ router.get('/alerts', (req, res) => {
     where.push('a.server_id = ?');
     params.push(Number(req.query.serverId));
   }
+  if (req.query.switchId) {
+    where.push('a.switch_id = ?');
+    params.push(Number(req.query.switchId));
+  }
   if (req.query.search) {
-    where.push('(a.title LIKE ? OR a.message LIKE ? OR d.name LIKE ? OR d.ip LIKE ? OR s.name LIKE ?)');
+    where.push(
+      '(a.title LIKE ? OR a.message LIKE ? OR d.name LIKE ? OR d.ip LIKE ? OR s.name LIKE ? OR sw.name LIKE ?)'
+    );
     const s = `%${req.query.search}%`;
-    params.push(s, s, s, s, s);
+    params.push(s, s, s, s, s, s);
   }
   if (req.query.from) {
     where.push('a.created_at >= ?');
@@ -75,13 +83,23 @@ router.get('/alerts', (req, res) => {
   }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = db
-    .prepare(`SELECT COUNT(*) AS c FROM alerts a LEFT JOIN devices d ON d.id=a.device_id LEFT JOIN servers s ON s.id=a.server_id ${clause}`)
+    .prepare(
+      `SELECT COUNT(*) AS c FROM alerts a
+         LEFT JOIN devices d ON d.id=a.device_id
+         LEFT JOIN servers s ON s.id=a.server_id
+         LEFT JOIN switches sw ON sw.id=a.switch_id
+       ${clause}`
+    )
     .get(...params).c;
   const rows = db
     .prepare(
-      `SELECT a.*, d.name AS deviceName, d.ip AS deviceIp, s.name AS serverName, r.name AS ruleName
-       FROM alerts a LEFT JOIN devices d ON d.id=a.device_id LEFT JOIN servers s ON s.id=a.server_id
-       LEFT JOIN alert_rules r ON r.id=a.rule_id
+      `SELECT a.*, d.name AS deviceName, d.ip AS deviceIp, s.name AS serverName,
+              sw.name AS switchName, r.name AS ruleName
+       FROM alerts a
+         LEFT JOIN devices d ON d.id=a.device_id
+         LEFT JOIN servers s ON s.id=a.server_id
+         LEFT JOIN switches sw ON sw.id=a.switch_id
+         LEFT JOIN alert_rules r ON r.id=a.rule_id
        ${clause} ORDER BY a.created_at DESC LIMIT ? OFFSET ?`
     )
     .all(...params, pageSize, (page - 1) * pageSize);

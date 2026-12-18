@@ -11,6 +11,7 @@ import * as mbtiles from '../mbtiles.js';
 import { routePermission } from '../permissions.js';
 import { mbtilesOnly, mbtilesLimits, UPLOAD_TMP_DIR, ensureUploadTmpDir } from '../upload.js';
 import { runJob } from '../jobs.js';
+import * as poiIndex from '../poi-index.js';
 import { fileGuardMessage } from '../file-guard.js';
 import { logEvent } from '../logger.mjs';
 import { parseIdList } from '../validation.js';
@@ -556,6 +557,7 @@ router.delete('/layers/:id', (req, res) => {
       logEvent('warn', 'map_layer_file_delete_failed', { layerId: id, message: String(e?.message || e) });
     }
   }
+  if (fileDeleted && layer.file_name) poiIndex.forgetPoiIndex(layer.file_name);
   res.json({ deleted, fileDeleted, fileKept });
 });
 
@@ -645,6 +647,33 @@ router.get('/layers/:id/info', (req, res) => {
   res.json({ layer, info: layer.file_name ? mbtiles.info(layer.file_name) : null });
 });
 
+/* ------------------- جست‌وجوی اماکن در کل نقشه ------------------- */
+
+/**
+ * جست‌وجوی نام اماکن در کل محدودهٔ نقشه (آفلاین).
+ *
+ * فهرست اماکن یک‌بار از کاشی‌های برداری فایل ساخته می‌شود (در Worker) و همان
+ * فهرست پاسخ می‌دهد؛ بنابراین کاربر لازم نیست به نقطهٔ مکان نگاه کند یا زوم
+ * را بالا ببرد. ساخت فهرست برای فایل‌های بزرگ چند ثانیه طول می‌کشد و درخواست
+ * نخست تا آماده‌شدن منتظر می‌ماند.
+ */
+router.get('/layers/:id/places', async (req, res, next) => {
+  try {
+    const layer = db.prepare('SELECT id, file_name FROM map_layers WHERE id=?').get(Number(req.params.id));
+    if (!layer) return res.status(404).json({ error: 'لایه یافت نشد' });
+    if (!layer.file_name) return res.status(400).json({ error: 'این لایه فایل نقشه ندارد.' });
+    const q = String(req.query.q ?? '').trim().slice(0, 80);
+    if (q.length < 2) return res.json({ items: [], total: 0 });
+    const status = await poiIndex.ensurePoiIndex(layer.file_name);
+    if (!status.ready) return res.status(503).json({ error: 'فهرست اماکن آماده نشد؛ دوباره تلاش کنید.' });
+    const result = poiIndex.searchPoiIndex(layer.file_name, q, { limit: 40 });
+    if (!result) return res.status(503).json({ error: 'فهرست اماکن این نقشه در دسترس نیست.' });
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 /* ------------------------- سرو کاشی آفلاین ------------------------- */
 
 router.get('/tiles/:layerId/:z/:x/:y', (req, res) => {
@@ -704,6 +733,8 @@ router.delete('/mbtiles/files/:name', (req, res) => {
   if (!mbtilesFileExists(safe)) return res.status(404).json({ error: 'فایل MBTiles یافت نشد.' });
   const deleted = mbtiles.deleteFile(safe);
   if (!deleted) return res.status(500).json({ error: 'حذف فایل MBTiles ناموفق بود.' });
+  // فهرست جست‌وجوی اماکن هم پاک می‌شود تا فایل یتیم باقی نماند.
+  poiIndex.forgetPoiIndex(safe);
   res.json({ ok: true, deleted: true });
 });
 

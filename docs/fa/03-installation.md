@@ -225,7 +225,7 @@ sudo -u netwatch env NETWATCH_DATA_DIR=/var/lib/netwatch npm run db:doctor
 
 انتظار می‌رود:
 
-- `db.doctor` با `"ok": true` و `schemaVersion` برابر `SCHEMA_VERSION` برنامه (در این نسخه `23`) تمام شود؛
+- `db.doctor` با `"ok": true` و `schemaVersion` برابر `SCHEMA_VERSION` برنامه (در این نسخه `27`) تمام شود؛
 - `foreignKeyViolations` صفر باشد؛
 - `journalMode` برابر `wal` باشد.
 
@@ -250,6 +250,41 @@ sudo -u netwatch env NETWATCH_DATA_DIR=/var/lib/netwatch npm run db:backup
 - [ ] `db:backup` موفق و پشتیبان به مقصد جداگانه کپی شده
 - [ ] TLS/پروکسی کار می‌کند و کوکی `Secure` است
 - [ ] داشبورد و «سلامت برنامه» داده نشان می‌دهند
+
+### آماده‌سازی سوییچ‌ها (اختیاری، فقط اگر ماژول پایش سوییچ را می‌خواهید)
+
+این مرحله روی **خود سوییچ** انجام می‌شود، نه روی سرور NetWatch. اگر سوییچ ندارید، از آن بگذرید؛ بخش سوییچ‌ها در رابط کاربری خالی می‌ماند و بقیهٔ سامانه کار می‌کند.
+
+۱. **کاربر SNMPv3 فقط‌خواندن بسازید** (نام‌ها به firmware بستگی دارند):
+
+```text
+snmp-server view netwatch-ro iso included
+snmp-server group nw-grp v3 priv read netwatch-ro
+snmp-server user netwatch-ro nw-grp v3 auth sha256 <AUTH-PASS> priv aes256 <PRIV-PASS>
+```
+
+۲. **ACL روی VLAN مدیریت** — UDP/161 فقط از IP سرور NetWatch:
+
+```text
+ip access-list extended NW-SNMP
+ permit udp host <NETWATCH-IP> any eq 161
+ deny   udp any any eq 161
+interface vlan 99
+ ip access-group NW-SNMP in
+```
+
+۳. **آزمون از سرور** پیش از افزودن در UI:
+
+```bash
+snmpget -v3 -l authPriv -u netwatch-ro -a SHA-256 -A '<AUTH-PASS>' \
+        -x AES-256 -X '<PRIV-PASS>' <SWITCH-IP> 1.3.6.1.2.1.1.5.0
+```
+
+اگر `Timeout` گرفتید، ترتیب بررسی: ACL سوییچ → VLAN مدیریت روی سرور → فایروال محلی → `snmp-server enable traps` لازم نیست ولی `snmp-server` باید فعال باشد.
+
+۴. در UI: **سوییچ‌ها → افزودن**، فیلدها را پر کنید و **آزمون اتصال** را بزنید. اگر پاسخ موفق بود ذخیره کنید؛ اولین Poll خودکار اجرا می‌شود.
+
+> **هیچ کلید SNMP در `.env` نیست.** اعتبارنامه برای هر سوییچ جداگانه و رمزنگاری‌شده در پایگاه‌داده ذخیره می‌شود. برای همین، پشتیبان پایگاه‌داده شامل رازهای رمزنگاری‌شده است و باید مثل خود `.env` محافظت شود.
 
 ---
 

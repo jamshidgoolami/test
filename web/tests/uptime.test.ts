@@ -11,11 +11,16 @@ import {
   classifyPoint,
   clippedOutages,
   clippedSegments,
+  clusterOutages,
   dayWindow,
   hourWindow,
   localDayStart,
+  mergeGapForWidth,
+  mergeOutageBlocks,
+  mergeSameState,
   monthDays,
   monthWindow,
+  outagePieces,
   rangeStats,
   shiftMonth,
   weekWindow,
@@ -155,6 +160,78 @@ test('آمار پنجره با وزن مدت پوشش و قطعی واقعی م�
   assert.equal(stats.state, 'down');
 });
 
+test('بازه‌های هم‌وضعیت در یک قطعه ادغام می‌شوند', () => {
+  const runs = mergeSameState([
+    { from: 2000, to: 3000, state: 'down' },
+    { from: 0, to: 1000, state: 'up' },
+    { from: 1000, to: 2000, state: 'up' },
+    { from: 3000, to: 4000, state: 'up' },
+  ]);
+  assert.deepEqual(runs, [
+    { from: 0, to: 2000, state: 'up' },
+    { from: 2000, to: 3000, state: 'down' },
+    { from: 3000, to: 4000, state: 'up' },
+  ]);
+  assert.equal(
+    mergeSameState([
+      { from: 0, to: 10, state: 'up' },
+      { from: 10, to: 10, state: 'up' },
+    ]).length,
+    1
+  );
+});
+
+test('ادغام قطعات هم‌وضعیت با فاصلهٔ مجاز و بدون آن', () => {
+  const segments = [
+    { from: 0, to: 1000, state: 'up' as const },
+    { from: 1500, to: 2500, state: 'up' as const },
+  ];
+  assert.equal(mergeSameState(segments).length, 2);
+  assert.deepEqual(mergeSameState(segments, 500), [{ from: 0, to: 2500, state: 'up' }]);
+  assert.equal(mergeSameState(segments, 499).length, 2);
+});
+
+test('قطعی‌های پشت‌سرهم یک بلوک می‌شوند و رکوردها حفظ می‌شوند', () => {
+  const flapping = [outage(1000, 2000, 1), outage(2100, 2600, 2), outage(5000, 6000, 3)];
+  const blocks = mergeOutageBlocks(flapping, 10_000, 500);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].from, 1000);
+  assert.equal(blocks[0].to, 2600);
+  assert.equal(blocks[0].outages.length, 2);
+  assert.deepEqual(
+    blocks[0].outages.map((o) => o.id),
+    [1, 2]
+  );
+  assert.equal(blocks[1].outages.length, 1);
+});
+
+test('فاصلهٔ بیشتر از حد تحمل و قطعی بازِ در جریان', () => {
+  const blocks = mergeOutageBlocks([outage(0, 1000, 1), outage(1100, 2000, 2)], 5000, 50);
+  assert.equal(blocks.length, 2, 'فاصلهٔ ۱۰۰ms با تحمل ۵۰ms ادغام نمی‌شود');
+
+  const open = mergeOutageBlocks([outage(4000, null, 9)], 9000, 0);
+  assert.deepEqual(open, [
+    { from: 4000, to: 9000, outages: [outage(4000, null, 9)] },
+  ]);
+});
+
+test('بلوک قطعی با مرز پنجره بریده می‌شود و دوباره‌شماری نمی‌کند', () => {
+  const block = mergeOutageBlocks([outage(3800, 4300)], 9000, 0)[0];
+  assert.equal(block.from, 3800);
+  assert.equal(block.to, 4300);
+
+  const clip = (from: number, to: number) => ({
+    from: Math.max(block.from, from),
+    to: Math.min(block.to, to),
+  });
+  const first = clip(3000, 4000);
+  const second = clip(4000, 5000);
+  assert.deepEqual(first, { from: 3800, to: 4000 });
+  assert.deepEqual(second, { from: 4000, to: 4300 });
+  assert.equal(first.to - first.from + (second.to - second.from), block.to - block.from);
+  assert.ok(clip(5000, 6000).to <= clip(5000, 6000).from, 'خارج از بلوک نباید قطعه بسازد');
+});
+
 test('روزهای ماه کامل و هم‌راستا با تقویم انتخاب‌شده‌اند', () => {
   const window = monthWindow(Date.UTC(2026, 9, 26, 12, 0, 0), TZ, 'jalali');
   const days = monthDays(window, [point(window.from + 2 * DAY_MS)], [], 30 * 60_000, TZ, null, window.to);
@@ -162,4 +239,42 @@ test('روزهای ماه کامل و هم‌راستا با تقویم انتخ
   assert.equal(days[0].from, window.from);
   assert.equal(days[2].stats.state, 'up');
   assert.equal(days[1].stats.state, 'none');
+});
+
+test('خوشه‌بندی، مدت قطعی و مدت بازگشت را جدا نگه می‌دارد', () => {
+  const flapping = [outage(0, 20_000, 1), outage(60_000, 80_000, 2), outage(120_000, 140_000, 3)];
+  const clusters = clusterOutages(flapping, 600_000, 60_000);
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0].downMs, 60_000, 'مجموع قطعی‌ها، نه طول خوشه');
+  assert.equal(clusters[0].gapMs, 80_000, 'دو درز ۴۰ ثانیه‌ای جدا شمرده می‌شوند');
+  assert.equal(clusters[0].shortestMs, 20_000);
+  assert.equal(clusters[0].longestMs, 20_000);
+  assert.equal(clusters[0].to - clusters[0].from, 140_000);
+});
+
+test('قطعه‌های خوشه، درز بازگشت را برمی‌گردانند', () => {
+  const [cluster] = clusterOutages([outage(0, 20_000, 1), outage(60_000, 80_000, 2)], 600_000, 60_000);
+  assert.deepEqual(
+    outagePieces(cluster).map((piece) => [piece.from, piece.to, piece.state]),
+    [
+      [0, 20_000, 'down'],
+      [20_000, 60_000, 'gap'],
+      [60_000, 80_000, 'down'],
+    ]
+  );
+  assert.deepEqual(
+    outagePieces(clusterOutages([outage(1000, 2000, 7)], 5000, 0)[0]).map((piece) => piece.state),
+    ['down']
+  );
+});
+
+test('آستانهٔ ادغام با عرض نوار تغییر می‌کند', () => {
+  // ۲px روی نوار ۷۲۰px برای بازهٔ ۴ ساعته ≈ ۴۰ ثانیه
+  const day = mergeGapForWidth(2, 4 * HOUR_MS, 720);
+  assert.ok(Math.abs(day - 40_000) < 500, String(day));
+  // همان ۲px در نمای یک‌ساعته ≈ ۱۰ ثانیه؛ یعنی بزرگ‌نمایی خودکار دقیق‌تر می‌شود
+  const hour = mergeGapForWidth(2, HOUR_MS, 720);
+  assert.ok(Math.abs(hour - 10_000) < 200, String(hour));
+  assert.ok(hour < day);
+  assert.equal(mergeGapForWidth(2, HOUR_MS, 0), 0, 'بدون عرض، هیچ فاصله‌ای ادغام نمی‌شود');
 });

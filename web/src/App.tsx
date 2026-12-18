@@ -15,6 +15,8 @@ const Devices = lazy(() => import('./pages/Devices'));
 const DeviceDetail = lazy(() => import('./pages/DeviceDetail'));
 const Servers = lazy(() => import('./pages/Servers'));
 const ServerDetail = lazy(() => import('./pages/ServerDetail'));
+const Switches = lazy(() => import('./pages/Switches'));
+const SwitchDetail = lazy(() => import('./pages/SwitchDetail'));
 const MapPage = lazy(() => import('./pages/MapPage'));
 const Diagrams = lazy(() => import('./pages/Diagrams'));
 const Alerts = lazy(() => import('./pages/Alerts'));
@@ -74,6 +76,8 @@ export default function App() {
             <Route path="/devices/:id" element={<DeviceDetail />} />
             <Route path="/servers" element={<Servers />} />
             <Route path="/servers/:id" element={<ServerDetail />} />
+            <Route path="/switches" element={<Switches />} />
+            <Route path="/switches/:id" element={<SwitchDetail />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/diagrams" element={<Diagrams />} />
             <Route path="/diagrams/:id" element={<Diagrams />} />

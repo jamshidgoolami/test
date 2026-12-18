@@ -7,7 +7,7 @@ NetWatch از **SQLite داخلی Node.js** (`node:sqlite`) روی یک فایل
 | مورد | مقدار واقعی |
 | --- | --- |
 | فایل پیش‌فرض | `<NETWATCH_DATA_DIR>/netwatch.db` → `data/netwatch.db` |
-| نسخهٔ ساختار | `SCHEMA_VERSION = 25` در `server/db-constants.js` (بازصادرشده از `server/db.js`) |
+| نسخهٔ ساختار | `SCHEMA_VERSION = 27` در `server/db-constants.js` (بازصادرشده از `server/db.js`) |
 | Journal | `WAL` |
 | `synchronous` | `FULL` (قابل تغییر با `NETWATCH_SQLITE_SYNC`) |
 | `foreign_keys` | `ON` |
@@ -58,6 +58,27 @@ NetWatch از **SQLite داخلی Node.js** (`node:sqlite`) روی یک فایل
 | `audit_log` | حسابرسی تغییرات و رویدادهای امنیتی |
 | `engine_log` | لاگ موتور پایش |
 
+### پایش سوییچ‌ها (Migration ۲۷)
+
+هشت جدول، همه از `switch-monitoring`، همه با پیشوند `switch_`. هیچ‌کدام در `SCHEMA_SQL` نیستند؛ فقط در Migration ۲۷ ساخته می‌شوند.
+
+| جدول | نقش | نکته |
+| --- | --- | --- |
+| `switches` | خود سوییچ + اعتبارنامهٔ رمزنگاری‌شده | `host` یکتا؛ `auth_enc`/`priv_enc` با AES-256-GCM و AAD یکتا؛ `device_id` با `ON DELETE SET NULL` |
+| `switch_ports` | وضعیت فعلی هر پورت | PK `(switch_id, if_index)`؛ `last_rx_octets`/`last_tx_octets` به‌صورت **TEXT** |
+| `switch_port_metrics` | سری زمانی دقیقه‌ای | `WITHOUT ROWID`، PK `(switch_id, if_index, ts)` |
+| `switch_port_hourly` | رول‌آپ ساعتی | PK `(switch_id, if_index, hour_ts)`؛ `samples` برای میانگین وزنی |
+| `switch_macs` | snapshot جدول MAC | هر Poll جایگزین می‌شود؛ بدون تاریخچه |
+| `switch_neighbors` | snapshot همسایه‌های LLDP | همان الگو |
+| `switch_events` | رویدادهای تغییر وضعیت | سقف ۵۰ رویداد در هر Poll |
+| `switch_polls` | تاریخچهٔ هر دسترسی SNMP | `AUTOINCREMENT`؛ موفق و ناموفق |
+
+`alerts` با `ALTER TABLE` ستون `switch_id` گرفت. برخلاف `device_id` که `SET NULL` است، `switch_id` با `ON DELETE CASCADE` تعریف شده: حذف سوییچ، هشدارهایش را هم پاک می‌کند.
+
+**چرا هیچ ستون `snmp_version` نیست:** ماژول فقط SNMPv3 می‌خواند و `assertAuthPriv` در زمان اجرا `noAuthNoPriv`/`authNoPriv` را رد می‌کند. ستون نسخه یعنی امکان v1/v2c، و آن ممکن نیست.
+
+جزئیات کامل DDL و استدلال هر ستون در [پایش سوییچ‌ها](switch-monitoring.md) بخش ۷.
+
 ### زیرساخت اجرا
 
 | جدول | نقش |
@@ -91,7 +112,18 @@ erDiagram
   alert_rules ||--o{ alerts : triggers
   users ||--o{ sessions : owns
   marker_types ||--o{ map_markers : types
+  switches |o--o| devices : same-ip
+  switches ||--o{ switch_ports : has
+  switches ||--o{ switch_port_metrics : samples
+  switches ||--o{ switch_port_hourly : rolls-up
+  switches ||--o{ switch_macs : learns
+  switches ||--o{ switch_neighbors : sees
+  switches ||--o{ switch_events : logs
+  switches ||--o{ switch_polls : polls
+  switches ||--o{ alerts : raises
 ```
+
+`switches` به `devices` با **آی‌پی** وصل است، نه با کلید خارجی اجباری: `device_id` می‌تواند `NULL` باشد (سوییچی که در `/devices` نیست) و با حذف تجهیز `NULL` می‌شود، ولی خود سوییچ می‌ماند. هشدارهای سوییچ (`alerts.switch_id`) برعکس، با حذف سوییچ `CASCADE` پاک می‌شوند.
 
 ---
 
@@ -121,6 +153,8 @@ erDiagram
 | ۲۳ | `device-tags-reverse-index` | ایندکس `idx_device_tags_tag(tag_id, device_id)` برای پرس‌وجوی تجهیزات یک تگ |
 | ۲۴ | `server-monitoring` | جدول‌های `servers`، `server_metrics`، `server_inventory`، `server_disks`، `server_nics` و `server_sensors` |
 | ۲۵ | `server-alert-thresholds` | آستانه‌های `alert_*` روی `servers` و ستون `alerts.server_id` |
+| ۲۶ | `server-sensor-history` | تاریخچهٔ حس‌گرهای سرور |
+| ۲۷ | `switch-monitoring` | هشت جدول `switch_*` و ستون `alerts.switch_id` |
 
 قواعد:
 

@@ -39,8 +39,10 @@ db.prepare("INSERT INTO alerts(device_id, severity, kind, title, created_at, sta
 
 // نمونه‌های قدیمی (باید هرس شوند) و نمونه‌های امروز/دیروز (باید بمانند)
 const insertSample = (device, ts) => db.prepare('INSERT INTO samples(device_id, ts, status, ok) VALUES (?,?,?,?)').run(device, ts, 'online', 1);
-// ظهر دیروز (UTC): همیشه بعد از شروع دیروز است، پس نباید هرس شود
-const yesterdayNoon = Math.floor(now / DAY) * DAY - DAY + 12 * 3600000;
+// آخرین لحظهٔ دیروز (UTC): همیشه «دیروز» است و با retention_days=1 همیشه در
+// پنجرهٔ نگهداری می‌ماند (ظهر دیروز بعد از ساعت ۱۲ به‌وقت UTC از ۲۴ ساعت
+// قدیمی‌تر می‌شد و هرس، آزمون را در نیمهٔ دوم روز قرمز می‌کرد).
+const yesterdayNoon = Math.floor(now / DAY) * DAY - 1;
 for (let i = 0; i < 5; i++) insertSample(deviceId, old - i * 1000);
 insertSample(deviceId, yesterdayNoon);
 insertSample(deviceId, now - 3600000); // امروز

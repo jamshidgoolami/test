@@ -218,4 +218,26 @@ router.get('/', (_req, res) => {
   res.json(library);
 });
 
+/**
+ * تصاویر مستندات.
+ * ----------------------------------------------------------------
+ * `express.static` فقط پوشهٔ `dist` را سرو می‌کند، پس `![](assets/x.png)` در
+ * کتابخانهٔ درون‌برنامه‌ای به ۴۰۴ می‌خورد. این مسیر فقط زیرپوشهٔ `assets`
+ * داخل `docs` را می‌دهد و نام فایل را با allow-list محدود می‌کند تا
+ * `..` یا نام دلخواه به فایل‌های دیگر سرور نرسد.
+ */
+const DOC_ASSETS = path.join(DOCS_ROOT, 'fa', 'assets');
+const ASSET_NAME = /^[a-z0-9][a-z0-9._-]*\.(png|jpe?g|webp|gif|svg)$/i;
+
+router.get('/assets/:name', (req, res) => {
+  const name = String(req.params.name || '');
+  if (!ASSET_NAME.test(name)) return res.status(404).json({ error: 'تصویر پیدا نشد.' });
+  const fullPath = path.join(DOC_ASSETS, name);
+  // مسیر نهایی باید داخل پوشهٔ assets بماند، حتی اگر نام عجیب باشد.
+  if (path.dirname(fullPath) !== DOC_ASSETS) return res.status(404).json({ error: 'تصویر پیدا نشد.' });
+  if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'تصویر پیدا نشد.' });
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  return res.sendFile(fullPath);
+});
+
 export default router;

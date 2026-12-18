@@ -170,6 +170,38 @@ NETWATCH_PROBE_ALLOWED_CIDRS="10.0.0.0/8,192.168.0.0/16,203.0.113.0/24"
 > ⚠️ باز کردن `NETWATCH_PROBE_ALLOW_METADATA=1` می‌تواند به افشای اعتبارنامهٔ
 > ابری منجر شود. فقط در آزمایشگاه و با علم به پیامد انجام دهید.
 
+### پایش سوییچ و VLAN مدیریت
+
+پایش سوییچ تنها جای این سامانه است که با **UDP/161** با تجهیز کار می‌کند. این یعنی یک مسیر ورودی تازه به سوییچ، پس قواعدش را جدا می‌گذاریم.
+
+**فقط SNMPv3، فقط `authPriv`.** v1 و v2c در این ماژول **وجود ندارند** — نه در فرم، نه در API، نه در پایگاه‌داده. ستون `snmp_version` عمداً حذف شد تا حتی با ویرایش دستی DB هم نتوان v2c را فعال کرد. `assertAuthPriv()` در `snmp.js` در زمان ساخت کلاینت `noAuthNoPriv` و `authNoPriv` را با کد `SNMP_AUTHPRIV_REQUIRED` رد می‌کند.
+
+| ریسک | چرا | کاهش |
+| --- | --- | --- |
+| شنود community string (v2c) | متن ساده روی شبکه | v2c وجود ندارد |
+| جعل پاسخ | هیچ احرازی در v1/v2c | HMAC در `authPriv` |
+| شنود خود داده | v3 بدون `priv` | `priv` الزامی است |
+| دسترسی به VLAN مدیریت | هر میزبان روی آن VLAN می‌تواند همان داده را بخواند | ACL سوییچ + جداسازی VLAN |
+| استفادهٔ سامانه به‌عنوان پلتفرم اسکن | Poll به IP دلخواه | همان `NETWATCH_PROBE_ALLOWED_CIDRS` |
+
+**ACL سوییچ (اجباری، نه توصیه):** روی هر سوییچ یک ACL ورودی روی رابط VLAN مدیریت بگذارید که UDP/161 را فقط از IP سامانهٔ NetWatch بپذیرد و بقیه را drop کند. برای Catalyst 9200 سخت‌گیرانه‌تر عمل کنید: ACL را به اینترفیس VLAN مدیریت ببندید (`ip access-group ... in`) نه فقط به خط vty.
+
+**کاربر SNMPv3 فقط‌خواندن:** کاربری بسازید که به یک view فقط‌خواندنی دسترسی داشته باشد. NetWatch هیچ SET نمی‌فرستد، ولی اگر کاربر `rw` باشد، یک باگ یا یک درخواست دستکاری‌شده می‌تواند بنویسد. view را به OIDهای `system`, `interfaces`, `ifXTable`, `dot1d*`, `dot1q*`, `lldp*`, `ciscoEnvMon*` محدود کنید.
+
+```text
+# نمونهٔ CBS350 (CLI، نام‌ها تقریبی‌اند و به firmware بستگی دارد)
+snmp-server view netwatch-ro 1.3.6.1 read
+snmp-server view netwatch-ro 1.3.6.1.6.3.15 read
+snmp-server group nw-grp v3 priv read netwatch-ro
+snmp-server user netwatch-ro nw-grp v3 auth sha256 <AUTH> priv aes256 <PRIV>
+```
+
+**ذخیرهٔ اعتبارنامه:** `auth_enc`/`priv_enc` با AES-256-GCM و **AAD یکتای هر سوییچ** (`switch:<id>:auth` / `switch:<id>:priv`). AAD در رمز نمی‌چسبد ولی در احراز دخالت می‌کند؛ اگر ردیف یک سوییچ به سوییچ دیگر کپی شود، رمزگشایی شکست می‌خورد. بدون AAD، جابه‌جایی ciphertext بین دو ردیف بی‌صدا پذیرفته می‌شد.
+
+**در پاسخ API هرگز برنمی‌گردد.** فیلدهای `authKey`/`privKey` نه در `publicSummary` هستند، نه در جزئیات. حسابرسی هم آن‌ها را با `SENSITIVE_KEY` می‌پوشاند (`authKey`, `privKey`, `auth_key`, `priv_key`)؛ `authProto`/`privProto`/`snmpUser`/`host`/`name` عمداً پوشانده **نمی‌شوند** تا لاگ قابل استفاده بماند.
+
+**read-only معماری است، نه تنظیم:** هیچ مسیر API برای نوشتن روی سوییچ وجود ندارد و هیچ دکمه‌ای در UI. تنها `PATCH` که وجود دارد، `ports/:ifIndex/watch` است که فقط یک پرچم در **پایگاه‌دادهٔ ما** می‌نویسد. این قید را نمی‌توان با تنظیم خاموش کرد.
+
 ---
 
 ## ۷. هدرهای امنیتی

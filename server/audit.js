@@ -11,7 +11,7 @@
 import { db } from './db.js';
 import { sanitizeLogText } from './logger.mjs';
 
-const SENSITIVE_KEY = /pass(word)?|secret|token|csrf|cookie|authorization|api[_-]?key|private/i;
+const SENSITIVE_KEY = /pass(word)?|secret|token|csrf|cookie|authorization|api[_-]?key|private|auth_?key|priv_?key|authkey|privkey/i;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const SENSITIVE_READ = /\/(probe|export|export\/geo|credentials|reveal)$/i;
 const MAX_DETAILS_CHARS = 4000;
@@ -38,6 +38,8 @@ const TARGET_TYPES = {
   diagrams: 'diagram',
   credentials: 'credential',
   audit: 'audit',
+  servers: 'server',
+  switches: 'switch',
 };
 
 const ACTIONS = [

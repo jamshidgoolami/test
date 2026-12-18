@@ -659,7 +659,11 @@ function AlertRow({
               <Clock size={11} />
               {fmtDateTime(alert.createdAt, tzOffset)} ({fmtRelative(alert.createdAt)})
             </span>
-            {alert.serverId ? (
+            {alert.switchId ? (
+              <Link to={`/switches/${alert.switchId}`} className="num text-accent hover:underline">
+                سوییچ: {alert.switchName ?? `#${alert.switchId}`}
+              </Link>
+            ) : alert.serverId ? (
               <Link to={`/servers/${alert.serverId}`} className="num text-accent hover:underline">
                 سرور: {alert.serverName ?? `#${alert.serverId}`}
               </Link>

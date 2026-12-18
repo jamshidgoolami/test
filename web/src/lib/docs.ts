@@ -84,6 +84,21 @@ export interface ResolvedDocLink {
 }
 
 /**
+ * مسیر تصویر نسبی Markdown را به مسیر سرو تصاویر مستندات تبدیل می‌کند.
+ *
+ * فقط `assets/<name>` با پسوند تصویری مجاز پذیرفته می‌شود؛ آدرس مطلق،
+ * `data:` و هر نام مشکوک دست‌نخورده می‌ماند (برگرداندن `null`).
+ * این تابع خالص است تا بدون DOM هم قابل تست باشد.
+ */
+export function docsAssetUrl(src: string): string | null {
+  const raw = String(src || '').trim();
+  if (!raw || /^(https?:|data:|blob:|\/\/|\/)/i.test(raw)) return null;
+  const name = raw.replace(/^\.\//, '').replace(/^assets\//, '');
+  if (!/^[a-z0-9][a-z0-9._-]*\.(png|jpe?g|webp|gif|svg)$/i.test(name)) return null;
+  return `/api/docs/assets/${encodeURIComponent(name)}`;
+}
+
+/**
  * یک لینک Markdown را نسبت به سند جاری حل می‌کند.
  * فقط لینک‌های `.md` که به یکی از سندهای کتابخانه برسند تبدیل می‌شوند؛
  * لینک‌های خارجی و فایل‌های ناشناخته دست‌نخورده می‌مانند.
@@ -168,6 +183,17 @@ export function renderMarkdown(markdown: string, doc: DocDocument, docs: DocDocu
     wrap.className = 'docs-table-wrap';
     table.replaceWith(wrap);
     wrap.appendChild(table);
+  });
+
+  // تصاویر Markdown نسبی (`assets/x.png`) روی سرور در پوشهٔ docs/fa/assets
+  // هستند و از مسیر API سرو می‌شوند؛ مسیر مطلق نامعتبر است و به ۴۰۴ می‌خورد.
+  root.querySelectorAll<HTMLImageElement>('img[src]').forEach((img) => {
+    const url = docsAssetUrl(img.getAttribute('src') || '');
+    if (!url) return;
+    img.src = url;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.className = 'docs-image';
   });
 
   return { html: root.innerHTML, headings };

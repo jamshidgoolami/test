@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { buildVectorStyle, LABEL_ANCHOR_LAYER, LABEL_FONT } from '../src/lib/mapStyle.ts';
+import { buildVectorStyle, LABEL_ANCHOR_LAYER, LABEL_FONT, POI_ANCHOR_LAYER } from '../src/lib/mapStyle.ts';
 import type { MapLayer } from '../src/lib/types.ts';
 
 function vectorLayer(ids: string[], overrides: Partial<MapLayer> = {}): MapLayer {
@@ -62,7 +62,7 @@ test('an OpenMapTiles file gets a real cartographic style instead of generic dot
   const layers = layersOf(style);
 
   // Text-only layers must not turn into meaningless dot layers.
-  const dots = layers.filter((l) => l.type === 'circle' && l.id !== LABEL_ANCHOR_LAYER);
+  const dots = layers.filter((l) => l.type === 'circle' && l.id !== LABEL_ANCHOR_LAYER && l.id !== POI_ANCHOR_LAYER);
   assert.deepEqual(dots, []);
 
   const water = layers.find((l) => l.id === 'water');
@@ -94,7 +94,7 @@ test('layers missing from the file are not referenced by the style', () => {
   assert.ok(!ids.includes(LABEL_ANCHOR_LAYER));
 });
 
-test('street and POI labels use locally bundled SDF glyphs', async () => {
+test('street names use local glyphs while POIs get an icon anchor', async () => {
   const style = buildVectorStyle(vectorLayer(OMT_LAYERS)) as {
     glyphs?: string;
     layers: StyleLayer[];
@@ -102,16 +102,18 @@ test('street and POI labels use locally bundled SDF glyphs', async () => {
   assert.equal(style.glyphs, '/glyphs/{fontstack}/{range}.pbf');
 
   const street = style.layers.find((l) => l.id === 'street-name');
-  const poi = style.layers.find((l) => l.id === 'poi-name');
+  const poi = style.layers.find((l) => l.id === POI_ANCHOR_LAYER);
+  // نام اماکن دیگر با متن SDF رسم نمی‌شود؛ آیکون دسته و نام با هم در لایهٔ
+  // HTML روی همان نقطه نوشته می‌شوند.
+  assert.equal(style.layers.find((l) => l.id === 'poi-name'), undefined);
   assert.equal(street?.type, 'symbol');
   assert.equal(street?.['source-layer'], 'transportation_name');
-  assert.equal(poi?.type, 'symbol');
+  assert.equal(poi?.type, 'circle');
   assert.equal(poi?.['source-layer'], 'poi');
-  // نام فارسی بر نام پیش‌فرض مقدم است و هر دو به فونت محلی اشاره می‌کنند.
-  for (const layer of [street, poi]) {
-    assert.deepEqual(layer?.layout?.['text-font'], [LABEL_FONT]);
-    assert.deepEqual(layer?.layout?.['text-field'], ['coalesce', ['get', 'name:fa'], ['get', 'name']]);
-  }
+  assert.equal(poi?.paint?.['circle-opacity'], 0.01);
+  // نام فارسی بر نام پیش‌فرض مقدم است و فونت محلی است.
+  assert.deepEqual(street?.layout?.['text-font'], [LABEL_FONT]);
+  assert.deepEqual(street?.layout?.['text-field'], ['coalesce', ['get', 'name:fa'], ['get', 'name']]);
   assert.equal(street?.layout?.['symbol-placement'], 'line');
 
   // فایل‌های گلیف باید واقعاً در پروژه موجود باشند: بازهٔ لاتین، حروف عربی/فارسی

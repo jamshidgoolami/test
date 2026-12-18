@@ -237,6 +237,13 @@ export const ALERT_KIND_LABEL: Record<string, string> = {
   server_cpu: 'CPU سرور',
   server_mem: 'RAM سرور',
   server_temp: 'دمای سرور',
+  switch_unreachable: 'سوییچ بی‌پاسخ',
+  switch_port_down: 'قطع پورت سوییچ',
+  switch_port_flap: 'نوسان پورت سوییچ',
+  switch_port_errors: 'خطای پورت سوییچ',
+  switch_poe_budget: 'بودجهٔ PoE سوییچ',
+  switch_neighbor_lost: 'همسایهٔ LLDP گم‌شده',
+  switch_mac_limit: 'سقف جدول MAC سوییچ',
 };
 
 export const DEVICE_TYPES = [

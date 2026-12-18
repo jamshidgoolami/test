@@ -456,6 +456,7 @@ const MIGRATIONS = [
   { version: 24, name: 'server-monitoring', up: applyServerMonitoringMigration },
   { version: 25, name: 'server-alert-thresholds', up: applyServerAlertThresholdsMigration },
   { version: 26, name: 'server-sensor-history', up: applyServerSensorHistoryMigration },
+  { version: 27, name: 'switch-monitoring', up: applySwitchMonitoringMigration },
 ];
 
 /**
@@ -503,6 +504,190 @@ function applyServerAlertThresholdsMigration() {
     db.exec('ALTER TABLE alerts ADD COLUMN server_id INTEGER REFERENCES servers(id) ON DELETE CASCADE');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_alerts_server_status ON alerts(server_id, status)');
+}
+
+/**
+ * گام ۲۷: پایش سوییچ‌های سیسکو (SNMPv3).
+ *
+ * جدول‌های مستقل از `devices` نگه داشته می‌شوند: تجهیز در devices برای پینگ
+ * است و تاریخچهٔ samples/outages دارد؛ ریختن شمارندهٔ ۴۸ پورت در همان جدول
+ * هم کوئری‌های آن را کند می‌کند و هم حذف سوییچ را پرهزینه. پیوند اختیاری
+ * `device_id` فقط برای پینگ همان IP است.
+ *
+ * شمارنده‌های Counter64 به‌صورت TEXT ذخیره می‌شوند تا از سقف 2^53 جاوااسکریپت
+ * و 2^63 SQLite بیرون نمانند؛ نرخ‌ها با BigInt محاسبه و به REAL ذخیره می‌شوند.
+ */
+function applySwitchMonitoringMigration() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS switches (
+      id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+      name                  TEXT NOT NULL,
+      host                  TEXT NOT NULL UNIQUE,
+      family                TEXT NOT NULL DEFAULT 'generic', -- cbs350 | catalyst9200 | generic
+      model                 TEXT NOT NULL DEFAULT '',
+      location              TEXT NOT NULL DEFAULT '',
+      role                  TEXT NOT NULL DEFAULT '',
+      mgmt_vlan             INTEGER,
+      enabled               INTEGER NOT NULL DEFAULT 1,
+      poll_interval_sec     INTEGER NOT NULL DEFAULT 60,
+      timeout_ms            INTEGER NOT NULL DEFAULT 1500,
+      retries               INTEGER NOT NULL DEFAULT 1,
+      snmp_user             TEXT NOT NULL DEFAULT '',
+      snmp_auth_proto       TEXT NOT NULL DEFAULT 'sha256',
+      snmp_priv_proto       TEXT NOT NULL DEFAULT 'aes256',
+      snmp_context          TEXT NOT NULL DEFAULT '',
+      auth_enc              TEXT NOT NULL DEFAULT '',
+      priv_enc              TEXT NOT NULL DEFAULT '',
+      last_poll_at          INTEGER,
+      last_poll_ok          INTEGER,
+      last_poll_error       TEXT NOT NULL DEFAULT '',
+      last_poll_error_code  TEXT NOT NULL DEFAULT '',
+      last_poll_ms          INTEGER,
+      consecutive_failures  INTEGER NOT NULL DEFAULT 0,
+      sys_name              TEXT NOT NULL DEFAULT '',
+      sys_descr             TEXT NOT NULL DEFAULT '',
+      sys_object_id         TEXT NOT NULL DEFAULT '',
+      sys_uptime_sec        INTEGER,
+      boot_at               INTEGER,
+      firmware              TEXT NOT NULL DEFAULT '',
+      hardware              TEXT NOT NULL DEFAULT '',
+      serial                TEXT NOT NULL DEFAULT '',
+      temp_c                REAL,
+      psu_status            TEXT NOT NULL DEFAULT 'unknown',
+      fan_status            TEXT NOT NULL DEFAULT 'unknown',
+      poe_budget_w          REAL,
+      poe_used_w            REAL,
+      stack_members         INTEGER NOT NULL DEFAULT 1,
+      device_id             INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+      created_at            INTEGER NOT NULL,
+      updated_at            INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_switches_enabled ON switches(enabled);
+    CREATE INDEX IF NOT EXISTS idx_switches_device ON switches(device_id);
+
+    CREATE TABLE IF NOT EXISTS switch_ports (
+      switch_id        INTEGER NOT NULL REFERENCES switches(id) ON DELETE CASCADE,
+      if_index         INTEGER NOT NULL,
+      stack_member     INTEGER NOT NULL DEFAULT 1,
+      if_name          TEXT NOT NULL,
+      if_name_raw      TEXT NOT NULL DEFAULT '',
+      if_alias         TEXT NOT NULL DEFAULT '',
+      if_type          INTEGER,
+      kind             TEXT NOT NULL DEFAULT 'copper', -- copper | sfp
+      admin_up         INTEGER NOT NULL DEFAULT 1,
+      oper_up          INTEGER NOT NULL DEFAULT 0,
+      speed_mbps       INTEGER,
+      duplex           TEXT,
+      vlan             INTEGER,
+      vlan_mode        TEXT NOT NULL DEFAULT 'access',
+      bridge_port      INTEGER,
+      capacity_bps     REAL,
+      mac_count        INTEGER NOT NULL DEFAULT 0,
+      last_rx_octets   TEXT,
+      last_tx_octets   TEXT,
+      last_counter_at  INTEGER,
+      rx_bps           REAL,
+      tx_bps           REAL,
+      errors           INTEGER NOT NULL DEFAULT 0,
+      discards         INTEGER NOT NULL DEFAULT 0,
+      crc_errors       INTEGER NOT NULL DEFAULT 0,
+      poe_watts        REAL,
+      flap_count       INTEGER NOT NULL DEFAULT 0,
+      watch            INTEGER NOT NULL DEFAULT 0,
+      last_change_at   INTEGER,
+      updated_at       INTEGER NOT NULL,
+      PRIMARY KEY (switch_id, if_index)
+    );
+    CREATE INDEX IF NOT EXISTS idx_switch_ports_order ON switch_ports(switch_id, stack_member, if_index);
+
+    CREATE TABLE IF NOT EXISTS switch_port_metrics (
+      switch_id       INTEGER NOT NULL REFERENCES switches(id) ON DELETE CASCADE,
+      if_index        INTEGER NOT NULL,
+      stack_member    INTEGER NOT NULL DEFAULT 1,
+      ts              INTEGER NOT NULL,
+      rx_bps          REAL,
+      tx_bps          REAL,
+      util_pct        REAL,
+      rx_delta_bytes  INTEGER,
+      tx_delta_bytes  INTEGER,
+      errors          INTEGER NOT NULL DEFAULT 0,
+      discards        INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (switch_id, if_index, ts)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_switch_metrics_switch_ts ON switch_port_metrics(switch_id, ts DESC);
+    CREATE INDEX IF NOT EXISTS idx_switch_metrics_ts ON switch_port_metrics(ts);
+
+    CREATE TABLE IF NOT EXISTS switch_port_hourly (
+      switch_id    INTEGER NOT NULL REFERENCES switches(id) ON DELETE CASCADE,
+      if_index     INTEGER NOT NULL,
+      hour_ts      INTEGER NOT NULL,
+      rx_avg_bps   REAL,
+      tx_avg_bps   REAL,
+      rx_peak_bps  REAL,
+      tx_peak_bps  REAL,
+      util_avg     REAL,
+      samples      INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (switch_id, if_index, hour_ts)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE IF NOT EXISTS switch_macs (
+      switch_id   INTEGER NOT NULL REFERENCES switches(id) ON DELETE CASCADE,
+      mac         TEXT NOT NULL,
+      vlan        INTEGER NOT NULL DEFAULT 0,
+      if_index    INTEGER NOT NULL,
+      port_name   TEXT NOT NULL DEFAULT '',
+      entry_type  TEXT NOT NULL DEFAULT 'dynamic', -- dynamic | static
+      age_sec     INTEGER NOT NULL DEFAULT 0,
+      vendor      TEXT NOT NULL DEFAULT '',
+      seen_at     INTEGER NOT NULL,
+      PRIMARY KEY (switch_id, mac, vlan, if_index)
+    );
+    CREATE INDEX IF NOT EXISTS idx_switch_macs_switch ON switch_macs(switch_id, vlan);
+    CREATE INDEX IF NOT EXISTS idx_switch_macs_mac ON switch_macs(mac);
+
+    CREATE TABLE IF NOT EXISTS switch_neighbors (
+      switch_id        INTEGER NOT NULL REFERENCES switches(id) ON DELETE CASCADE,
+      local_if         TEXT NOT NULL,
+      remote_name      TEXT NOT NULL DEFAULT '',
+      remote_port      TEXT NOT NULL DEFAULT '',
+      remote_platform  TEXT NOT NULL DEFAULT '',
+      protocol         TEXT NOT NULL DEFAULT 'lldp',
+      seen_at          INTEGER NOT NULL,
+      PRIMARY KEY (switch_id, local_if, remote_name, remote_port)
+    );
+
+    CREATE TABLE IF NOT EXISTS switch_events (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      switch_id   INTEGER NOT NULL REFERENCES switches(id) ON DELETE CASCADE,
+      at          INTEGER NOT NULL,
+      severity    TEXT NOT NULL DEFAULT 'info', -- info | warning | critical
+      kind        TEXT NOT NULL DEFAULT 'link', -- link | error | poe | snmp | config
+      port        TEXT,
+      message     TEXT NOT NULL DEFAULT '',
+      detail_json TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX IF NOT EXISTS idx_switch_events_switch_at ON switch_events(switch_id, at DESC);
+
+    CREATE TABLE IF NOT EXISTS switch_polls (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      switch_id   INTEGER NOT NULL REFERENCES switches(id) ON DELETE CASCADE,
+      started_at  INTEGER NOT NULL,
+      finished_at INTEGER,
+      ok          INTEGER NOT NULL DEFAULT 0,
+      error_code  TEXT NOT NULL DEFAULT '',
+      error       TEXT NOT NULL DEFAULT '',
+      duration_ms INTEGER,
+      ports_seen  INTEGER NOT NULL DEFAULT 0,
+      macs_seen   INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_switch_polls_switch_started ON switch_polls(switch_id, started_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_switch_polls_started ON switch_polls(started_at);
+  `);
+
+  if (!hasColumn('alerts', 'switch_id')) {
+    db.exec('ALTER TABLE alerts ADD COLUMN switch_id INTEGER REFERENCES switches(id) ON DELETE CASCADE');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_alerts_switch_status ON alerts(switch_id, status)');
 }
 
 /**

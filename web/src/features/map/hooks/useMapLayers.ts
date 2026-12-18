@@ -59,7 +59,18 @@ export function useMapLayers({
   notify: (message: string, tone: 'error') => void;
 }) {
   const vectorMaps = useRef<Map<number, GlMap>>(new Map());
+  /** پاک‌سازی ناظر اندازهٔ هر نقشهٔ برداری (کلید = شناسهٔ لایه). */
+  const glResizers = useRef<Map<number, () => void>>(new Map());
   const [vectorMapsTick, setVectorMapsTick] = useState(0);
+
+  // با unmount شدن صفحه، ناظر اندازهٔ همهٔ لایه‌های برداری رها می‌شوند.
+  useEffect(() => {
+    const resizers = glResizers.current;
+    return () => {
+      for (const dispose of resizers.values()) dispose();
+      resizers.clear();
+    };
+  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -108,6 +119,25 @@ export function useMapLayers({
             if (gl) {
               vectorMaps.current.set(layer.id, gl);
               setVectorMapsTick((t) => t + 1);
+              // بوم MapLibre اندازهٔ خود را از ظرف لایه می‌گیرد و افزونهٔ Leaflet
+              // در تغییر اندازهٔ کادر (چیدمان واکنش‌گرا یا باز/بسته‌شدن فهرست)
+              // آن را تازه نمی‌کند؛ نتیجه‌اش بومی بزرگ‌تر از کادر و بریده‌شدن
+              // گوشه‌های نقشه است. اندازهٔ ظرف و بوم را با ناظر اندازه هم‌گام
+              // می‌کنیم تا نقشه دقیقاً به اندازهٔ کادر خودش رسم شود.
+              const host = (gl as unknown as { getContainer?: () => HTMLElement }).getContainer?.();
+              const syncSize = () => {
+                const live = mapRef.current;
+                if (!live) return;
+                const el = live.getContainer();
+                if (host) {
+                  host.style.width = `${el.clientWidth}px`;
+                  host.style.height = `${el.clientHeight}px`;
+                }
+                (gl as unknown as { resize?: () => void }).resize?.();
+              };
+              const observer = new ResizeObserver(syncSize);
+              observer.observe(map.getContainer());
+              glResizers.current.set(layer.id, () => observer.disconnect());
             }
           }
         }
@@ -116,6 +146,8 @@ export function useMapLayers({
       for (const [id, instance] of Object.entries(tileLayers.current)) {
         if (!wanted.has(Number(id))) {
           map.removeLayer(instance);
+          glResizers.current.get(Number(id))?.();
+          glResizers.current.delete(Number(id));
           vectorMaps.current.delete(Number(id));
           delete tileLayers.current[Number(id)];
         }

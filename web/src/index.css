@@ -1473,6 +1473,18 @@
   border-radius: 0.65rem;
 }
 
+/* تصاویر مستندات: اسکرین‌شات‌های بلند سریع بزرگ می‌شوند؛ ارتفاع آزاد
+   می‌ماند ولی عرض به ستون متن محدود و حاشیه/کادر یکدست می‌شود. */
+.docs-content .docs-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 1rem 0;
+  border: 1px solid rgb(var(--nw-ink-200));
+  border-radius: 0.65rem;
+  background: rgb(var(--nw-ink-50));
+}
+
 .docs-content table {
   width: 100%;
   min-width: 430px;

@@ -109,8 +109,10 @@ sudo -u netwatch env \
 | ۲۳ | `device-tags-reverse-index` | ایندکس معکوس `idx_device_tags_tag(tag_id, device_id)` |
 | ۲۴ | `server-monitoring` | جدول‌های سرور، متریک، موجودی، دیسک، NIC و سنسور |
 | ۲۵ | `server-alert-thresholds` | آستانه‌های هشدار سرور و `alerts.server_id` |
+| ۲۶ | `server-sensor-history` | تاریخچهٔ سنسورهای سرور (دما/فن/ولتاژ) |
+| ۲۷ | `switch-monitoring` | هشت جدول `switch_*` و `alerts.switch_id` |
 
-`SCHEMA_VERSION = 25` است. اگر `PRAGMA user_version` بزرگ‌تر از نسخهٔ برنامه
+`SCHEMA_VERSION = 27` است. اگر `PRAGMA user_version` بزرگ‌تر از نسخهٔ برنامه
 باشد، برنامه راه‌اندازی نمی‌شود (پایگاه‌داده از کد جدیدتر است).
 
 ---

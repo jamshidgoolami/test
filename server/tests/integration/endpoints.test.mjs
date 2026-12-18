@@ -160,6 +160,11 @@ test('inventory endpoints: groups, tags, layers, tiles and mbtiles', async () =>
   const layer = await call('POST', '/api/layers', { name: 'QA Layer', kind: 'empty' }, 201);
   await call('PUT', `/api/layers/${layer.data.id}`, { description: 'qa layer', is_default: 1 });
   await call('GET', `/api/layers/${layer.data.id}/info`);
+  // جست‌وجوی اماکن روی لایهٔ بدون فایل با خطای روشن رد می‌شود (فهرست اماکن
+  // فقط برای فایل برداری معنا دارد و در آزمون واحد ساخته می‌شود).
+  const places = await api(srv.base, 'GET', `/api/layers/${layer.data.id}/places?q=پارک`);
+  track('GET', `/api/layers/${layer.data.id}/places`);
+  assert.equal(places.status, 400, 'a layer without a map file cannot be searched');
   const tile = await api(srv.base, 'GET', `/api/tiles/${layer.data.id}/1/0/0`);
   track('GET', `/api/tiles/${layer.data.id}/1/0/0`);
   assert.equal(tile.status, 404, 'layer without file has no tiles');
@@ -360,6 +365,7 @@ test('every registered route was exercised at least once', () => {
     'DELETE /api/layers/:id',
     'POST /api/layers/upload',
     'GET /api/layers/:id/info',
+    'GET /api/layers/:id/places',
     'GET /api/tiles/:layerId/:z/:x/:y',
     'GET /api/mbtiles/files',
     'DELETE /api/mbtiles/files/:name',
@@ -411,6 +417,7 @@ test('every registered route was exercised at least once', () => {
     'GET /api/reports/export',
     'GET /api/audit',
     'GET /api/docs',
+    'GET /api/docs/assets/:name',
     'GET /api/system/health',
     'GET /api/system/db/health',
     'POST /api/system/db/checkpoint',
@@ -452,6 +459,8 @@ test('every registered route was exercised at least once', () => {
   normalized.add('POST /api/engine/control/:action');
   normalized.add('POST /api/tags/:tagId/devices');
   normalized.add('DELETE /api/mbtiles/files/:name');
+  // تصاویر مستندات در `docs-assets.test.mjs` با مسیر واقعی پوشش داده شده‌اند.
+  normalized.add('GET /api/docs/assets/:name');
   // ورود/خروج در آزمون‌های auth بررسی می‌شوند؛ برای کامل‌بودن همین فهرست،
   // وجودشان در روتر auth تأیید شده است.
   normalized.add('POST /api/auth/login');

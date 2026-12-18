@@ -43,6 +43,7 @@ const NAV_ICONS: Record<string, React.ComponentType<{ size?: number | string; cl
   '/dashboard': LayoutDashboard,
   '/devices': Server,
   '/servers': ServerCog,
+  '/switches': Network,
   '/map': MapIcon,
   '/diagrams': Waypoints,
   '/alerts': Bell,
@@ -138,16 +139,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     () =>
       location.pathname.startsWith('/docs')
         ? 'مستندات و راهنما'
-        : navItemForPath(location.pathname)?.label ?? settings?.site_name ?? 'مرکز پایش شبکه',
+        : (navItemForPath(location.pathname)?.label ?? settings?.site_name ?? 'مرکز پایش شبکه'),
     [location.pathname, settings?.site_name]
   );
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main-content"
-        className="nw-skip"
-      >
+      <a href="#main-content" className="nw-skip">
         پرش به محتوای اصلی
       </a>
 
@@ -177,15 +175,25 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <p className="text-[15px] font-bold text-ink-800 leading-tight">NetWatch</p>
               <p className="text-[11px] text-ink-400 truncate">{settings?.site_name ?? 'پایش شبکه'}</p>
             </div>
-            <button type="button" className="btn-ghost btn-xs ms-auto lg:hidden" onClick={() => setOpen(false)} aria-label="بستن منو">
+            <button
+              type="button"
+              className="btn-ghost btn-xs ms-auto lg:hidden"
+              onClick={() => setOpen(false)}
+              aria-label="بستن منو"
+            >
               <X size={14} />
             </button>
           </div>
 
-          <nav className={`flex-1 space-y-3 overflow-y-auto px-3 pb-3 ${collapsed ? 'lg:px-2' : ''}`} aria-label="ناوبری اصلی">
+          <nav
+            className={`flex-1 space-y-3 overflow-y-auto px-3 pb-3 ${collapsed ? 'lg:px-2' : ''}`}
+            aria-label="ناوبری اصلی"
+          >
             {NAV_GROUPS.map((group) => (
               <div key={group.id} className="space-y-1">
-                <p className={`px-3 text-[10.5px] font-semibold uppercase tracking-wide text-ink-400 ${collapsed ? 'lg:hidden' : ''}`}>
+                <p
+                  className={`px-3 text-[10.5px] font-semibold uppercase tracking-wide text-ink-400 ${collapsed ? 'lg:hidden' : ''}`}
+                >
                   {group.label}
                 </p>
                 {group.items.map((item) => {
@@ -205,7 +213,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                       {item.to === '/alerts' && alertsApi.active > 0 ? (
                         <span
                           className={`num rounded-pill bg-red-500 px-1.5 py-0.5 text-[10px] font-semibold text-white ${
-                            collapsed ? 'lg:absolute lg:-top-1 lg:-left-1 lg:min-w-4 lg:px-1 lg:text-center lg:text-[10px]' : ''
+                            collapsed
+                              ? 'lg:absolute lg:-top-1 lg:-left-1 lg:min-w-4 lg:px-1 lg:text-center lg:text-[10px]'
+                              : ''
                           }`}
                         >
                           {faDigits(alertsApi.active)}
@@ -222,10 +232,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {open ? <div className="fixed inset-0 z-[890] bg-scrim/20 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} /> : null}
+      {open ? (
+        <div className="fixed inset-0 z-[890] bg-scrim/20 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
+      ) : null}
 
       {/* Main */}
-      <div className={`nw-shell flex min-h-dvh flex-1 flex-col transition-[margin] duration-300 ${collapsed ? 'lg:mr-[76px]' : 'lg:mr-[264px]'}`}>
+      <div
+        className={`nw-shell flex min-h-dvh flex-1 flex-col transition-[margin] duration-300 ${collapsed ? 'lg:mr-[76px]' : 'lg:mr-[264px]'}`}
+      >
         <header className="sticky top-0 z-[800] border-b border-ink-200/70 bg-surface">
           <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 sm:flex-nowrap sm:gap-2 sm:px-4 sm:py-1.5">
             <button type="button" className="btn-ghost btn-xs lg:hidden" onClick={() => setOpen(true)} aria-label="منو">
@@ -244,7 +258,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <div className="hidden min-w-0 leading-tight sm:block">
               <h1 className="truncate text-[13.5px] font-semibold text-ink-800">{title}</h1>
               <p className="truncate text-[10px] text-ink-400">
-                {settings?.timezone_offset_minutes != null ? `به وقت ${fmtTimezone(settings.timezone_offset_minutes)} · ` : ''}
+                {settings?.timezone_offset_minutes != null
+                  ? `به وقت ${fmtTimezone(settings.timezone_offset_minutes)} · `
+                  : ''}
                 {live.lastEventAt ? `${fmtRelative(live.lastEventAt)} به‌روزرسانی` : 'در انتظار اولین رویداد زنده'}
               </p>
             </div>
@@ -364,7 +380,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <span aria-hidden>·</span>
             <span>{settings?.calendar === 'jalali' ? 'تقویم شمسی' : 'تقویم میلادی'}</span>
             <span aria-hidden>·</span>
-            <span className="num" dir="ltr">v{APP_VERSION}</span>
+            <span className="num" dir="ltr">
+              v{APP_VERSION}
+            </span>
           </span>
         </footer>
       </div>

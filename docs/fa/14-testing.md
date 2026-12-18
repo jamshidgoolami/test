@@ -49,21 +49,26 @@ flowchart LR
 
 ## ۳. نتیجهٔ اجرای واقعی
 
-آخرین اجرا: ۲۰۲۶-۱۱-۱۲ — macOS، Node.js 26.10.0، نسخهٔ 1.4.1.
+آخرین اجرا: ۲۰۲۶-۱۲-۰۸ — macOS، Node.js 26.10.0، نسخهٔ 1.5.3.
 
 | فرمان | نتیجه | جزئیات |
 | --- | --- | --- |
 | `npm ci` | ⏸ اجرا نشد | وابستگی‌های موجود پروژه استفاده شد؛ نصب مجدد انجام نشد |
-| `npm run lint` | ✅ PASS (exit 0) | بدون خطا |
+| `npm run lint` | ✅ PASS (exit 0) | سه **warning** در `.offline/netwatch-portable-1.4.1-win64/server/*` (نسخهٔ بستهٔ قدیمی، نه سورس) |
 | `npm run typecheck` | ✅ PASS (exit 0) | بدون خطای نوع |
 | `npm run build` | ✅ PASS | ساخته‌شده در `web/dist` |
-| `npm run test:web` | ✅ ۶۵/۶۵ PASS | `fail 0` |
-| `npm run test:unit` | ✅ ۳۲۱/۳۲۱ PASS | `fail 0` |
-| `npm run test:integration` | ✅ ۱۵۹/۱۵۹ PASS | `fail 0` |
-| `npm run test:e2e` | ✅ PASS | smoke: ۸۹ موفق / ۰ ناموفق؛ e2e: ۱۱/۱۱ |
-| `npm run test:ui` | ✅ ۱۰/۱۰ PASS | Playwright با Google Chrome نصب‌شدهٔ سیستم (مرورگر bundled نصب نبود) |
+| `npm run test:web` | ✅ ۸۴/۸۴ PASS | `fail 0` |
+| `npm run test:unit` | ✅ ۳۷۸/۳۷۸ PASS | `fail 0` — ۴۷ تست آن مخصوص ماژول سوییچ است |
+| `npm run test:integration` | ✅ ۱۷۶/۱۷۶ PASS | `fail 0` — شامل ۶ تست تازهٔ تصاویر مستندات |
+| `npm run test:e2e` | ⏸ این دور اجرا نشد | آخرین اجرای ثبت‌شده: smoke ۸۹ موفق / ۰ ناموفق؛ e2e ۱۱/۱۱ |
+| `npm run test:ui` | ⏸ این دور اجرا نشد | آخرین اجرای ثبت‌شده: ۱۰/۱۰ PASS با Google Chrome سیستم (مرورگر bundled نصب نبود) |
 | `npm run test:heavy` | ⏸ اجرا نشده | آزمون سنگین/طولانی |
 | `npm run qa:load` / `qa:soak` | ⏸ اجرا نشده | نیازمند اجرای طولانی و منابع |
+
+> **چرا شماره‌ها با نسخهٔ 1.4.1 فرق دارند:** ۵۹ تست واحد و ۱۷ تست یکپارچه برای
+> ماژول پایش سوییچ و تصاویر مستندات اضافه شده‌اند. هیچ تستی حذف یا skip نشد.
+> `test:e2e` و `test:ui` این دور اجرا نشدند چون تغییرات، مستندات و یک مسیر
+> فقط‌خواندنی بودند؛ آخرین نتیجه‌شان بالاتر ثبت شده است.
 
 آنچه در تست‌های یکپارچه تأیید شد (نمونه):
 

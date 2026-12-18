@@ -66,7 +66,7 @@ function inspectMbtiles(filePath) {
   }
 }
 
-function handle(type, payload = {}) {
+async function handle(type, payload = {}) {
   switch (type) {
     case 'parse': {
       const parsed = parseBuffer(Buffer.from(payload.buffer), payload.filename);
@@ -102,14 +102,20 @@ function handle(type, payload = {}) {
     case 'mbtilesInfo': {
       return inspectMbtiles(payload.filePath);
     }
+    case 'poiIndex': {
+      // ساخت فهرست جست‌وجوی اماکن در همین Worker انجام می‌شود تا پیمایش
+      // کاشی‌های نقشهٔ بزرگ، پاسخ‌دهی رشتهٔ اصلی سرور را متوقف نکند.
+      const { buildPoiIndex } = await import('../poi-build.js');
+      return buildPoiIndex({ filePath: payload.filePath, outPath: payload.outPath });
+    }
     default:
       throw new Error(`نوع کار ناشناخته است: ${type}`);
   }
 }
 
-parentPort.on('message', (msg) => {
+parentPort.on('message', async (msg) => {
   try {
-    const result = handle(msg?.type, msg?.payload);
+    const result = await handle(msg?.type, msg?.payload);
     parentPort.postMessage({ ok: true, result });
   } catch (e) {
     parentPort.postMessage({ ok: false, error: e?.message || String(e) });

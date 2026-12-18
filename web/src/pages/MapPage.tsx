@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 
-import { Crosshair, Download, Flag, Layers, MapPin, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, RefreshCw, Ruler, Search } from 'lucide-react';
-import { api } from '../lib/api';
+import { Crosshair, Download, Eye, EyeOff, Flag, Layers, MapPin, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, RefreshCw, Ruler, Search } from 'lucide-react';
+import { api, isAbortError } from '../lib/api';
 import { useApp, useAsync, useSubmitGuard, useToast } from '../lib/store';
 import { faDigits, fmtRelative, statusMeta } from '../lib/format';
 import { useUrlParams } from '../lib/params';
@@ -23,6 +23,9 @@ import { markerIcon, markerPinIcon, siteMarkerIcon } from '../features/map/lib/m
 import { popupHtml, sitePopupElement, markerPopupHtml } from '../features/map/components/mapPopups';
 import { useMapLayers } from '../features/map/hooks/useMapLayers';
 import { useMapLabels } from '../features/map/hooks/useMapLabels';
+import { poiCategory, poiGlyphSvg, poiLabel } from '../features/map/lib/poiLabels';
+import { mergePois, searchPois, type PoiSearchItem } from '../features/map/lib/poiSearch';
+import { isVectorLayer } from '../features/map/lib/layers';
 import { useMapMeasure } from '../features/map/hooks/useMapMeasure';
 import type { ArmedMarkerType, MapDevice, MapSite, PendingMapPosition, SitePopupView } from '../features/map/model/types';
 
@@ -80,6 +83,64 @@ export default function MapPage() {
   const [armedType, setArmedType] = useState<ArmedMarkerType | null>(null);
   const [pendingMarker, setPendingMarker] = useState<{ latitude: number; longitude: number; typeId: number | null; typeName: string; typeColor: string; typeIcon: string; marker?: MapMarker } | null>(null);
   const [showMarkerLabels, setShowMarkerLabels] = useState(true);
+  // اماکن نقشه (رستوران، پارکینگ، فروشگاه و…) قابل پنهان‌کردن هستند؛ انتخاب
+  // کاربر در مرورگر می‌ماند تا بعد از بازگشت هم همان حالت برقرار باشد.
+  const [showPois, setShowPois] = useState(() => {
+    try {
+      return window.localStorage.getItem('nw-map-show-pois') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const togglePois = () => {
+    setShowPois((value) => {
+      const next = !value;
+      try {
+        window.localStorage.setItem('nw-map-show-pois', next ? '1' : '0');
+      } catch {
+        /* ذخیرهٔ محلی اختیاری است */
+      }
+      return next;
+    });
+  };
+  // اماکنِ نمای فعلی که کادر جست‌وجو در میان آن‌ها جست‌وجو می‌کند؛ از لایهٔ
+  // برچسب‌ها می‌آید تا جست‌وجو هم دقیقاً همان چیزی باشد که روی نقشه هست.
+  const [nearbyPois, setNearbyPois] = useState<PoiSearchItem[]>([]);
+  const nearbyPoisRef = useRef<PoiSearchItem[]>([]);
+  const handlePoisChange = useCallback((pois: PoiSearchItem[]) => {
+    const prev = nearbyPoisRef.current;
+    // هر جابه‌جایی نقشه فهرست تازه می‌دهد؛ فقط وقتی واقعاً عوض شده رندر می‌شود.
+    if (
+      prev.length === pois.length &&
+      pois.every((p, i) => p.name === prev[i].name && p.lat === prev[i].lat && p.lng === prev[i].lng)
+    )
+      return;
+    nearbyPoisRef.current = pois;
+    setNearbyPois(pois);
+  }, []);
+  // جست‌وجوی اماکن کادر مستقل خود را دارد؛ متن آن در آدرس ذخیره نمی‌شود و
+  // فیلتر تجهیزات را دست نمی‌زند تا هر دو جست‌وجو مستقل کار کنند.
+  const [poiSearch, setPoiSearch] = useState('');
+  const [poiSearchFocused, setPoiSearchFocused] = useState(false);
+  const [poiFocus, setPoiFocus] = useState<PoiSearchItem | null>(null);
+  /** رفتن به مکانی که از فهرست نتایج انتخاب شده است. */
+  const focusPoi = useCallback((poi: PoiSearchItem) => {
+    const map = mapRef.current;
+    setPoiSearchFocused(false);
+    setPoiFocus(poi);
+    // اگر نمایش اماکن خاموش باشد، با انتخاب یک نتیجه روشن می‌شود تا خود مکان
+    // روی نقشه دیده شود.
+    setShowPois((value) => {
+      if (value) return value;
+      try {
+        window.localStorage.setItem('nw-map-show-pois', '1');
+      } catch {
+        /* ذخیرهٔ محلی اختیاری است */
+      }
+      return true;
+    });
+    map?.flyTo([poi.lat, poi.lng], Math.max(map.getZoom(), 16), { duration: 0.9 });
+  }, []);
   // فهرست نقشه همیشه همهٔ تجهیزات/علامت‌ها را دارد؛ این دو مجموعه فقط نمایش
   // گروه‌ها و انواع را روی نقشه و فهرست کنترل می‌کنند.
   const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
@@ -109,6 +170,8 @@ export default function MapPage() {
     [params]
   );
 
+  const poiSearchVisible = poiSearchFocused && poiSearch.trim().length > 0;
+
   // همهٔ تجهیزات (نه فقط محدودهٔ نمای فعلی) خوانده می‌شوند؛ جابه‌جایی نقشه
   // فهرست را تغییر نمی‌دهد و فیلتر نمایش گروه‌ها سمت کلاینت انجام می‌شود.
   const queryKey = JSON.stringify(query);
@@ -127,8 +190,86 @@ export default function MapPage() {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   const layers = layersData?.items ?? [];
+  // جست‌وجوی اماکن در کل نقشه: کادر بالای نقشه از فهرست آفلاین سرور می‌خواند
+  // تا مکانی که در نمای فعلی نیست هم پیدا شود. نتیجه‌های نمای فعلی هم (برای
+  // جست‌وجوی دسته و پاسخ فوری) با همین‌ها ادغام می‌شوند.
+  const poiLayer = useMemo(
+    () => layers.find((l) => l.visible && l.kind === 'mbtiles' && l.file_name && isVectorLayer(l)),
+    [layers]
+  );
+  const [places, setPlaces] = useState<PoiSearchItem[]>([]);
+  const [placesLoading, setPlacesLoading] = useState(false);
+  const [placesError, setPlacesError] = useState(false);
+  useEffect(() => {
+    const needle = poiSearch.trim();
+    if (!poiLayer || needle.length < 2) {
+      setPlaces([]);
+      setPlacesLoading(false);
+      setPlacesError(false);
+      return;
+    }
+    const controller = new AbortController();
+    let alive = true;
+    setPlacesLoading(true);
+    // هر تایپ عبارت قبلی را لغو می‌کند تا پاسخ‌های قدیمی نتیجه را عوض نکنند.
+    const timer = window.setTimeout(() => {
+      api
+        .mapPlaces(poiLayer.id, needle, controller.signal)
+        .then((result) => {
+          if (!alive) return;
+          setPlaces(
+            result.items.map((item) => ({
+              name: item.name,
+              cls: poiCategory(item.sub) ? item.sub : item.cls,
+              lat: item.lat,
+              lng: item.lng,
+            }))
+          );
+          setPlacesError(false);
+        })
+        .catch((error) => {
+          if (!alive || isAbortError(error)) return;
+          setPlaces([]);
+          setPlacesError(true);
+        })
+        .finally(() => {
+          if (alive) setPlacesLoading(false);
+        });
+    }, 260);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [poiLayer, poiSearch]);
+  const poiMatches = useMemo(
+    () => searchPois(mergePois(places, nearbyPois), poiSearch, 8),
+    [places, nearbyPois, poiSearch]
+  );
   const { vectorMaps, vectorMapsTick } = useMapLayers({ mapRef, ready, layers, tileLayers, notify: push });
-  useMapLabels({ mapRef, ready, vectorMaps, vectorMapsTick });
+  useMapLabels({ mapRef, ready, vectorMaps, vectorMapsTick, showPois, onPois: handlePoisChange });
+
+  // مکان انتخاب‌شده از جست‌وجو با یک حلقهٔ چشمک‌زن نشان داده می‌شود تا کاربر
+  // دقیقاً همان نقطه را ببیند، سپس خودبه‌خود برداشته می‌شود.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !poiFocus) return;
+    const marker = L.marker([poiFocus.lat, poiFocus.lng], {
+      pane: map.getPane('nw-labels') ? 'nw-labels' : undefined,
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({
+        className: 'nw-poi-focus-wrap',
+        html: `<span class="nw-poi-focus" style="--c:${poiCategory(poiFocus.cls)?.color ?? '#1d4ed8'}"></span>`,
+        iconSize: [0, 0],
+      }),
+    }).addTo(map);
+    const timer = window.setTimeout(() => setPoiFocus(null), 4200);
+    return () => {
+      window.clearTimeout(timer);
+      marker.remove();
+    };
+  }, [poiFocus]);
   const mapMarkers = markersData?.items ?? [];
   const markerTypes = markersData?.types ?? [];
   const sites = useMemo(() => sitesData?.items ?? [], [sitesData]);
@@ -259,10 +400,18 @@ export default function MapPage() {
     };
     map.on('zoomend', onView);
     map.on('moveend', onView);
+    // اندازهٔ کادر نقشه با چیدمان واکنش‌گرا (مثلاً رفتن فهرست به کنار نقشه)،
+    // باز/بسته‌شدن فهرست و تغییر عرض پنجره عوض می‌شود؛ در این حالت‌ها رویداد
+    // resize پنجره رخ نمی‌دهد و Leaflet اندازهٔ کهنه را نگه می‌دارد، در نتیجه بوم
+    // MapLibre بزرگ‌تر از کادر می‌ماند و گوشه‌های نقشه بریده می‌شود. ناظر اندازه
+    // دقیقاً هنگام تغییر خود کادر، اندازه را تازه می‌کند.
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize());
+    resizeObserver.observe(map.getContainer());
     setReady(true);
     return () => {
       for (const id of flyTimers.current) window.clearTimeout(id);
       flyTimers.current = [];
+      resizeObserver.disconnect();
       map.off('zoomend', onView);
       map.off('moveend', onView);
       map.remove();
@@ -757,7 +906,83 @@ export default function MapPage() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[200px] flex-1">
             <Search size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400" />
-            <input className="field !rounded-pill pr-9" placeholder="جست‌وجوی تجهیز روی نقشه…" value={query.search} onChange={(e) => setParam('search', e.target.value)} />
+            <input
+              className="field !rounded-pill pr-9"
+              placeholder="جست‌وجوی تجهیز…"
+              aria-label="جست‌وجوی تجهیز در فهرست"
+              value={query.search}
+              onChange={(e) => setParam('search', e.target.value)}
+            />
+          </div>
+          {/* جست‌وجوی اماکن جدا از فیلتر تجهیزات: نوشتن در این کادر فهرست
+              تجهیزات را تغییر نمی‌دهد و برعکس. */}
+          <div className="relative min-w-[190px] flex-1">
+            <MapPin size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <input
+              className="field !rounded-pill pr-9 !pl-[4.6rem]"
+              placeholder="جست‌وجوی مکان در کل نقشه…"
+              aria-label="جست‌وجوی اماکن در کل نقشه"
+              value={poiSearch}
+              onChange={(e) => setPoiSearch(e.target.value)}
+              onFocus={() => setPoiSearchFocused(true)}
+              onBlur={() => setPoiSearchFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setPoiSearchFocused(false);
+                  e.currentTarget.blur();
+                } else if (e.key === 'Enter' && poiMatches.length) {
+                  e.preventDefault();
+                  focusPoi(poiMatches[0]);
+                }
+              }}
+            />
+            <button
+              type="button"
+              className={`nw-poi-toggle ${showPois ? 'is-on' : 'is-off'}`}
+              onClick={togglePois}
+              aria-pressed={showPois}
+              title={showPois ? 'پنهان‌کردن اماکن روی نقشه' : 'نمایش اماکن روی نقشه'}
+            >
+              {showPois ? <Eye size={13} /> : <EyeOff size={13} />}
+              اماکن
+            </button>
+            {/* نتایج اماکن در فضای زیر کادر جست‌وجوی مکان؛ انتخاب هر نتیجه
+                نقشه را به همان مکان می‌برد. */}
+            {poiSearchVisible ? (
+              <div className="nw-search-results" role="listbox" aria-label="اماکن یافت‌شده روی نقشه">
+                <div className="nw-search-caption">
+                  {placesError
+                    ? 'جست‌وجوی سراسری در دسترس نیست؛ فقط نمای فعلی جست‌وجو شد'
+                    : placesLoading && !poiMatches.length
+                      ? 'جست‌وجو در کل نقشه…'
+                      : poiMatches.length
+                        ? `${faDigits(poiMatches.length)} مکان در کل نقشه`
+                        : 'مکانی با این نام پیدا نشد'}
+                </div>
+                {poiMatches.map((item) => {
+                  const style = poiCategory(item.cls);
+                  return (
+                    <button
+                      key={`${item.name}@${item.lat},${item.lng}`}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      className="nw-search-item"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => focusPoi(item)}
+                    >
+                      <span
+                        className="nw-search-icon"
+                        style={{ '--c': style?.color ?? '#475569' } as React.CSSProperties}
+                        dangerouslySetInnerHTML={{ __html: poiGlyphSvg(style?.glyph ?? 'dot') }}
+                      />
+                      <span className="nw-search-name" dir="auto">{item.name}</span>
+                      <span className="nw-search-cat">{poiLabel(item.cls)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
           <select className="field !w-auto !rounded-pill" value={query.status} onChange={(e) => setParam('status', e.target.value)}>
             <option value="">همه وضعیت‌ها</option>
@@ -987,6 +1212,53 @@ export default function MapPage() {
             .nw-pulse { position: absolute; inset: 0; border-radius: 999px; opacity: .45; animation: nwPulse 1.8s ease-out infinite; display:block; }
             @keyframes nwPulse { 0% { transform: scale(.7); opacity:.5 } 70% { transform: scale(2); opacity:0 } 100% { opacity:0 } }
             .nw-marker { background: transparent; border: 0; }
+            /* اماکن نقشه: آیکون دسته روی نقطه و نام دقیقاً زیر آن؛ هر دو یک
+               عنصرند تا همیشه با هم دیده و با هم مخفی شوند. */
+            .nw-poi-label { background: transparent; border: 0; }
+            /* دکمهٔ نمایش/پنهانٔ اماکن در فضای خالی انتهای کادر جست‌وجو؛ چون
+               همیشه یک اندازه است، عرض کادر را جابه‌جا نمی‌کند. */
+            .nw-poi-toggle { position: absolute; left: 5px; top: 50%; transform: translateY(-50%);
+              display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+              border-radius: 999px; border: 1px solid rgba(148,163,184,.45); background: #f8fafc;
+              color: #64748b; font-family: Vazirmatn, Tahoma, sans-serif; font-size: 11px; font-weight: 700;
+              line-height: 1; cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease; }
+            .nw-poi-toggle.is-on { background: #eff6ff; border-color: rgba(37,99,235,.35); color: #1d4ed8; }
+            .nw-poi-toggle.is-off { border-style: dashed; background: #fff; color: #94a3b8; }
+            .nw-poi-toggle:hover { background: #e2e8f0; color: #334155; }
+            .nw-poi-toggle.is-on:hover { background: #dbeafe; color: #1d4ed8; }
+            .nw-poi-toggle:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+            /* نتایج جست‌وجوی اماکن زیر کادر جست‌وجو، با آیکون دسته و نام. */
+            .nw-search-results { position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 1200;
+              overflow: hidden; border-radius: 14px; border: 1px solid rgba(148,163,184,.4); background: #fff;
+              box-shadow: 0 18px 40px -16px rgba(15,23,42,.45); font-family: Vazirmatn, Tahoma, sans-serif; direction: rtl; }
+            .nw-search-caption { padding: 6px 10px; font-size: 10.5px; color: #94a3b8; background: #f8fafc;
+              border-bottom: 1px solid rgba(226,232,240,.9); }
+            .nw-search-item { display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 9px;
+              background: #fff; border: 0; border-top: 1px solid rgba(241,245,249,.95); cursor: pointer; text-align: start; }
+            .nw-search-item:first-of-type { border-top: 0; }
+            .nw-search-item:hover, .nw-search-item:focus-visible { background: #eff6ff; outline: none; }
+            .nw-search-icon { display: grid; place-items: center; flex: none; width: 19px; height: 19px; border-radius: 999px;
+              background: var(--c); color: #fff; border: 1.5px solid #fff; box-shadow: 0 1px 4px rgba(15,23,42,.25); }
+            .nw-search-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+              font-size: 11.5px; font-weight: 600; color: #2f3a45; }
+            .nw-search-cat { flex: none; font-size: 10px; color: #94a3b8; }
+            /* حلقهٔ مکان انتخاب‌شده: تا چند ثانیه دور نقطه می‌درخشد. */
+            .nw-poi-focus-wrap { background: transparent; border: 0; }
+            .nw-poi-focus { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px;
+              border-radius: 999px; border: 2.5px solid var(--c); background: rgba(255,255,255,.16);
+              box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 6px 16px rgba(15,23,42,.25);
+              animation: nwPoiFocus 1.5s ease-out infinite; }
+            @keyframes nwPoiFocus { 0% { transform: scale(.55); opacity: .95 } 70% { transform: scale(1.5); opacity: 0 } 100% { opacity: 0 } }
+            .nw-poi { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+            .nw-poi-icon { position: absolute; left: 0; top: 0; display: grid; place-items: center;
+              width: 21px; height: 21px; transform: translate(-50%, -50%); border-radius: 999px;
+              background: var(--c); color: #fff; border: 2px solid rgba(255,255,255,.95);
+              box-shadow: 0 2px 7px rgba(15,23,42,.35), 0 0 0 1px rgba(15,23,42,.06); }
+            .nw-poi-icon svg { display: block; }
+            .nw-poi-name { position: absolute; left: 0; top: 12px; transform: translateX(-50%);
+              white-space: nowrap; font-family: Vazirmatn, Tahoma, sans-serif; font-size: 10.5px;
+              font-weight: 600; line-height: 1.35; color: #2f3a45; padding: 0 2px;
+              text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff, 0 1px 2px rgba(255,255,255,.9); }
             .nw-flag { display:block; filter: drop-shadow(0 2px 4px rgba(15,23,42,.35)); }
             .nw-map-label { position:absolute; inset-inline-start: 16px; top:-2px; white-space:nowrap; background: rgba(255,255,255,.92);
               border: 1px solid rgba(148,163,184,.35); border-radius: 8px; padding: 1px 6px; font-size: 10px; color:#475569;
