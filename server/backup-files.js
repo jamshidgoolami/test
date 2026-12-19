@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileSizeBytes } from './db-safety.js';
-import { MBTILES_DIR } from './db.js';
+import { MBTILES_DIR, DATA_DIR } from './db.js';
 import { ATTACHMENTS_DIR } from './attachments.js';
 import { config } from './config.js';
 
@@ -129,11 +129,47 @@ function attachmentFiles() {
   }
 }
 
-/** اندازهٔ پیوست‌ها برای برآورد فضای پشتیبان */
+/** مسیر مؤثر پایگاه‌دادهٔ PGlite نگار (NOTES_PG_DIR یا DATA_DIR/notes-pg) */
+function notesPgDir() {
+  return path.resolve(process.env.NOTES_PG_DIR || path.join(DATA_DIR, 'notes-pg'));
+}
+
+/** مسیر مؤثر پیوست‌های نگار (STORAGE_LOCAL_DIR یا DATA_DIR/notes-uploads) */
+function notesUploadsDir() {
+  return path.resolve(process.env.STORAGE_LOCAL_DIR || path.join(DATA_DIR, 'notes-uploads'));
+}
+
+/** فهرست نسبی فایل‌های پیوست نگار (بدون فایل‌های موقت) */
+function notesUploadFiles(root = notesUploadsDir()) {
+  const files = [];
+  const walk = (dir, relBase) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.endsWith('.tmp') || entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(full, rel);
+      else if (entry.isFile()) files.push(rel);
+    }
+  };
+  walk(root, '');
+  return files;
+}
+
+function notesUploadsBytes() {
+  const root = notesUploadsDir();
+  return notesUploadFiles(root).reduce((sum, rel) => sum + fileSizeBytes(path.join(root, ...rel.split('/'))), 0);
+}
+
+/** اندازهٔ پیوست‌های نگار برای برآورد فضای پشتیبان */
 function attachmentsBytes() {
   return attachmentFiles().reduce((sum, name) => sum + fileSizeBytes(path.join(ATTACHMENTS_DIR, name)), 0);
 }
-
 
 export {
   ensureDir,
@@ -146,4 +182,8 @@ export {
   mbtilesFiles,
   attachmentFiles,
   attachmentsBytes,
+  notesPgDir,
+  notesUploadsDir,
+  notesUploadFiles,
+  notesUploadsBytes,
 };

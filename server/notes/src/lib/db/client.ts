@@ -27,13 +27,13 @@ if (!process.env.PDF_FONT_REGULAR) process.env.PDF_FONT_REGULAR = path.join(font
 if (!process.env.PDF_FONT_BOLD) process.env.PDF_FONT_BOLD = path.join(fontsDir, 'Vazirmatn-Bold.ttf');
 if (!process.env.PDF_FONT_MEDIUM) process.env.PDF_FONT_MEDIUM = path.join(fontsDir, 'Vazirmatn-Medium.ttf');
 
-const pglite = new PGlite(dataDir);
+let pglite = new PGlite(dataDir);
 await pglite.waitReady;
 
-export const db = drizzle(pglite, { schema });
+export let db = drizzle(pglite, { schema });
 
-async function applyMigrations() {
-  await pglite.exec(`
+async function applyMigrations(instance: PGlite = pglite) {
+  await instance.exec(`
     CREATE TABLE IF NOT EXISTS __app_migrations (
       name text PRIMARY KEY,
       applied_at timestamptz NOT NULL DEFAULT now()
@@ -44,18 +44,18 @@ async function applyMigrations() {
     .readdirSync(migrationsDir)
     .filter((file) => file.endsWith('.sql'))
     .sort();
-  const appliedRows = await pglite.query<{ name: string }>('SELECT name FROM __app_migrations');
+  const appliedRows = await instance.query<{ name: string }>('SELECT name FROM __app_migrations');
   const applied = new Set(appliedRows.rows.map((row) => row.name));
   for (const file of files) {
     if (applied.has(file)) continue;
     const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-    await pglite.exec('BEGIN');
+    await instance.exec('BEGIN');
     try {
-      await pglite.exec(sql);
-      await pglite.query('INSERT INTO __app_migrations (name) VALUES ($1)', [file]);
-      await pglite.exec('COMMIT');
+      await instance.exec(sql);
+      await instance.query('INSERT INTO __app_migrations (name) VALUES ($1)', [file]);
+      await instance.exec('COMMIT');
     } catch (error) {
-      await pglite.exec('ROLLBACK');
+      await instance.exec('ROLLBACK');
       logError('notes.migrate', error, { file });
       throw error;
     }
@@ -63,6 +63,45 @@ async function applyMigrations() {
 }
 
 await applyMigrations();
+
+/** Effective PGlite data directory (NOTES_PG_DIR or DATA_DIR/notes-pg). */
+export function notesDataDir(): string {
+  return dataDir;
+}
+
+/** Official, checkpointed PGlite snapshot as an uncompressed tar archive. */
+export async function dumpNotesDatabaseTar(): Promise<Buffer> {
+  const blob = await pglite.dumpDataDir('none');
+  return Buffer.from(await blob.arrayBuffer());
+}
+
+/** Closes the live embedded database before files are replaced. */
+export async function closeNotesDatabase(): Promise<void> {
+  if (!pglite.closed) await pglite.close();
+}
+
+/**
+ * Reopens PGlite from the data directory, optionally loading a tar snapshot
+ * into a fresh directory. The exported `db`/`pglite` bindings are updated so
+ * every service keeps using the restored database.
+ */
+export async function openNotesDatabase(tar?: Buffer): Promise<void> {
+  if (!pglite.closed) await pglite.close();
+  let next: PGlite;
+  if (tar) {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const blob = new Blob([new Uint8Array(tar)]);
+    next = new PGlite(dataDir, { loadDataDir: blob });
+  } else {
+    fs.mkdirSync(dataDir, { recursive: true });
+    next = new PGlite(dataDir);
+  }
+  await next.waitReady;
+  pglite = next;
+  db = drizzle(pglite, { schema });
+  await applyMigrations(pglite);
+}
 
 export { pglite };
 export const pool = pglite;

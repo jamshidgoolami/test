@@ -157,7 +157,7 @@ export function createApplication({ appVersion = 'unknown', tlsState = { enabled
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     res.setHeader(
       'Permissions-Policy',
-      'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()'
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
     );
     // وقتی سرویس با HTTPS اجرا می‌شود، مرورگر به نسخهٔ ناامن برنمی‌گردد.
     // با NETWATCH_HSTS=0 می‌توان این هدر را خاموش کرد (مثلاً استفادهٔ موقت از گواهی خودامضا).

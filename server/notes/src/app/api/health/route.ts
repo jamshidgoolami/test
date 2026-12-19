@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { NextResponse } from 'next/server';
 import { db } from '../../../lib/db';
 import { logError } from '../../../lib/logger';
+import { ok } from '../../../lib/api';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     await db.execute(sql`select 1`);
-    return NextResponse.json({
+    return ok({
       ok: true,
       database: 'up',
       time: new Date().toISOString(),
@@ -17,9 +17,12 @@ export async function GET() {
     });
   } catch (error) {
     logError('health', error);
-    return NextResponse.json(
-      { ok: false, database: 'down', time: new Date().toISOString() },
-      { status: 503 },
+    return new Response(
+      JSON.stringify({ ok: false, database: 'down', time: new Date().toISOString() }),
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      },
     );
   }
 }

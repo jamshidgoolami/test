@@ -245,6 +245,7 @@ export interface WorkspaceSnapshotDTO {
   tags: TagDTO[];
   propertyDefinitions: PropertyDefinitionDTO[];
   trashCount: number;
+  permissions?: { read: boolean; write: boolean };
 }
 
 export interface NoteVersionDTO {

@@ -19,7 +19,7 @@ const keepArg = args.find((a) => a.startsWith('--keep='));
 const keep = keepArg ? Number(keepArg.split('=')[1]) : undefined;
 
 try {
-  const result = createBackup({ includeMbtiles, keep, reason: 'cli' });
+  const result = await createBackup({ includeMbtiles, keep, reason: 'cli' });
   const verification = verifyBackup(result.dir);
   const summary = {
     ok: verification.ok,

@@ -6,6 +6,7 @@ import { Modal } from '@/features/notes/components/ui/Modal';
 import { Button } from '@/features/notes/components/ui/Button';
 import { ConfirmDialog } from '@/features/notes/components/ui/ConfirmDialog';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
+import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
 import { formatDateTime } from '@/features/notes/lib/calendar';
 import { toast } from '@/features/notes/stores/toast-store';
@@ -20,6 +21,7 @@ interface TrashDialogProps {
 export function TrashDialog({ open, onOpenChange }: TrashDialogProps) {
   const { t, locale, calendar } = useI18n();
   const refresh = useWorkspaceStore((state) => state.refresh);
+  const canWrite = useCanWriteNotes();
 
   const [items, setItems] = useState<TrashItemDTO[]>([]);
   const [loading, setLoading] = useState(false);
@@ -51,7 +53,7 @@ export function TrashDialog({ open, onOpenChange }: TrashDialogProps) {
   }, [open, loadItems]);
 
   const restore = async (item: TrashItemDTO) => {
-    if (actionId) return;
+    if (actionId || !canWrite) return;
     setActionId(item.id);
     try {
       await apiFetch(`/api/negar/trash/${item.id}`, { method: 'POST' });
@@ -95,15 +97,17 @@ export function TrashDialog({ open, onOpenChange }: TrashDialogProps) {
         headerIcon={<Trash2 className="h-4.5 w-4.5" aria-hidden />}
         footer={
           <>
-            <Button
-              variant="ghost"
-              className="me-auto text-danger hover:bg-danger-soft"
-              onClick={() => setEmptyConfirm(true)}
-              disabled={items.length === 0 || loading || Boolean(actionId)}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden />
-              {t('trashEmptyButton')}
-            </Button>
+            {canWrite ? (
+              <Button
+                variant="ghost"
+                className="me-auto text-danger hover:bg-danger-soft"
+                onClick={() => setEmptyConfirm(true)}
+                disabled={items.length === 0 || loading || Boolean(actionId)}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden />
+                {t('trashEmptyButton')}
+              </Button>
+            ) : null}
             <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={Boolean(actionId)}>
               {t('close')}
             </Button>
@@ -160,7 +164,7 @@ export function TrashDialog({ open, onOpenChange }: TrashDialogProps) {
                   {formatDateTime(item.deletedAt, locale, calendar)}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              {canWrite ? <div className="flex shrink-0 items-center gap-1.5">
                 <Button
                   variant="soft"
                   size="sm"
@@ -181,7 +185,7 @@ export function TrashDialog({ open, onOpenChange }: TrashDialogProps) {
                   <Trash2 className="h-3.5 w-3.5" aria-hidden />
                   {t('trashDeleteForever')}
                 </Button>
-              </div>
+              </div> : null}
             </div>
           ))}
         </div>

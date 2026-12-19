@@ -245,6 +245,8 @@ export interface WorkspaceSnapshotDTO {
   tags: TagDTO[];
   propertyDefinitions: PropertyDefinitionDTO[];
   trashCount: number;
+  /** Server-side capabilities derived from the NetWatch session. */
+  permissions?: { read: boolean; write: boolean };
 }
 
 export interface NoteVersionDTO {

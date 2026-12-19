@@ -27,8 +27,8 @@ test('assertDiskSpace throws a standard DB_DISK_FULL error', () => {
   );
 });
 
-test('backup is refused before writing anything when space is insufficient', () => {
-  assert.throws(() => createBackup({ reason: 'no-space' }), (e) => e.code === 'DB_DISK_FULL');
+test('backup is refused before writing anything when space is insufficient', async () => {
+  await assert.rejects(() => createBackup({ reason: 'no-space' }), (e) => e.code === 'DB_DISK_FULL');
   const leftovers = fs.existsSync(BACKUP_DIR)
     ? fs.readdirSync(BACKUP_DIR, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith('.partial'))
     : [];

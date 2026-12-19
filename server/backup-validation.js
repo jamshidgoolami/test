@@ -42,6 +42,7 @@ function verifyBackup(source) {
     manifest: null,
     mbtiles: [],
     attachments: [],
+    notes: null,
     credentialsKey: null,
     integrity: null,
   };
@@ -90,6 +91,57 @@ function verifyBackup(source) {
       }
 
       // پیوست‌ها: هر ورودی مانیفست باید موجود و با checksum یکسان باشد.
+      // دادهٔ نگار: پشتیبان‌های جدید بخش notes دارند؛ پشتیبان‌های قدیمی
+      // بدون آن همچنان قابل بازیابی‌اند.
+      if (resolved.manifest.notes) {
+        const notesManifest = resolved.manifest.notes;
+        report.notes = { present: notesManifest.present !== false, db: null, uploads: [] };
+        if (notesManifest.db) {
+          const rel = String(notesManifest.db.file || 'notes/notes-pg.tar');
+          const file = path.resolve(resolved.dir, rel);
+          const roots = [path.resolve(resolved.dir, 'notes') + path.sep];
+          if (!roots.some((root) => file.startsWith(root))) {
+            report.errors.push('مسیر پایگاه‌دادهٔ نگار در پشتیبان نامعتبر است.');
+          } else if (!fs.existsSync(file)) {
+            report.errors.push('فایل پایگاه‌دادهٔ نگار در پشتیبان غایب است.');
+          } else {
+            const sha = sha256File(file);
+            if (notesManifest.db.sha256 && sha !== notesManifest.db.sha256) {
+              report.errors.push('checksum پایگاه‌دادهٔ نگار نامعتبر است.');
+            }
+            if (notesManifest.db.size != null && Number(notesManifest.db.size) !== fileSizeBytes(file)) {
+              report.errors.push('اندازهٔ پایگاه‌دادهٔ نگار با مانیفست مطابقت ندارد.');
+            }
+            report.notes.db = { file, size: fileSizeBytes(file), sha256: sha };
+          }
+        }
+        const notesUploadsRoot = path.resolve(resolved.dir, 'notes', 'uploads');
+        const uploads = notesManifest.uploads || [];
+        if (notesManifest.uploadCount != null && Number(notesManifest.uploadCount) !== uploads.length) {
+          report.errors.push('تعداد پیوست‌های نگار با مانیفست مطابقت ندارد.');
+        }
+        for (const upload of uploads) {
+          const rel = String(upload.name || '');
+          const file = path.resolve(notesUploadsRoot, rel);
+          if (!rel || !file.startsWith(notesUploadsRoot + path.sep)) {
+            report.errors.push(`مسیر پیوست نگار نامعتبر است: ${rel}`);
+            continue;
+          }
+          if (!fs.existsSync(file)) {
+            report.errors.push(`فایل پیوست نگار غایب است: ${rel}`);
+            continue;
+          }
+          const sha = sha256File(file);
+          if (upload.sha256 && sha !== upload.sha256) {
+            report.errors.push(`checksum پیوست نگار ${rel} نامعتبر است.`);
+          }
+          if (upload.size != null && Number(upload.size) !== fileSizeBytes(file)) {
+            report.errors.push(`اندازهٔ پیوست نگار ${rel} با مانیفست مطابقت ندارد.`);
+          }
+          report.notes.uploads.push({ name: rel, path: file, size: fileSizeBytes(file), sha256: sha });
+        }
+      }
+
       for (const attachment of resolved.manifest.attachments || []) {
         const file = path.join(resolved.dir, 'attachments', path.basename(attachment.name));
         if (!fs.existsSync(file)) {

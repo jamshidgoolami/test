@@ -102,6 +102,34 @@ export async function restoreBackup(
   if (backup.format !== 'negar-backup-v1') {
     throw new AppError('BACKUP_INVALID', 'Unsupported backup format', 422);
   }
+  // Origin check in the service layer: a payload may never target another
+  // workspace or user. Only the caller's own context is used as destination.
+  const declaredScope = (backup as { workspace?: Record<string, unknown> }).workspace;
+  if (declaredScope && typeof declaredScope === 'object') {
+    const declaredWorkspace = declaredScope.id ?? declaredScope.workspaceId;
+    if (typeof declaredWorkspace === 'string' && declaredWorkspace && declaredWorkspace !== ctx.workspaceId) {
+      throw new AppError('FORBIDDEN', 'Backup belongs to a different workspace', 403);
+    }
+    const declaredOwner = declaredScope.ownerId ?? declaredScope.userId;
+    if (typeof declaredOwner === 'string' && declaredOwner && declaredOwner !== ctx.userId) {
+      throw new AppError('FORBIDDEN', 'Backup belongs to a different user', 403);
+    }
+  }
+  // Top-level scope fields in a crafted payload must never redirect writes
+  // to another workspace/user; only the caller's verified context is used.
+  const topLevel = backup as unknown as Record<string, unknown>;
+  for (const key of ['workspaceId', 'workspace_id']) {
+    const value = topLevel[key];
+    if (typeof value === 'string' && value && value !== ctx.workspaceId) {
+      throw new AppError('FORBIDDEN', 'Backup belongs to a different workspace', 403);
+    }
+  }
+  for (const key of ['userId', 'user_id', 'ownerId', 'owner_id']) {
+    const value = topLevel[key];
+    if (typeof value === 'string' && value && value !== ctx.userId) {
+      throw new AppError('FORBIDDEN', 'Backup belongs to a different user', 403);
+    }
+  }
   const replace = input.mode === 'replace';
   const totalBase64 = [...(backup.attachments ?? []), ...(backup.canvasAssets ?? [])].reduce(
     (sum, item) => sum + (typeof item.contentBase64 === 'string' ? item.contentBase64.length : 0),

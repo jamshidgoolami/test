@@ -31,6 +31,7 @@ import {
 } from '@/features/notes/components/ui/Dropdown';
 import { Tip } from '@/features/notes/components/ui/Tooltip';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
+import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
 import { applySettingsToDocument, nextThemeMode, resolveTheme, syncMainTheme } from '@/features/notes/lib/apply-settings';
 import { cn, withViewTransition } from '@/features/notes/lib/utils';
@@ -179,6 +180,7 @@ type SectionKind = 'notes' | 'bases' | 'canvas';
 
 export function TopBar({ dialog, onDialogChange }: TopBarProps) {
   const { t, locale } = useI18n();
+  const canWrite = useCanWriteNotes();
   const trashCount = useWorkspaceStore((state) => state.snapshot?.trashCount ?? 0);
   const workspaceName = useWorkspaceStore((state) => state.snapshot?.workspace.name ?? '');
   const theme = useWorkspaceStore((state) => state.snapshot?.settings.theme ?? 'system');
@@ -207,7 +209,7 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
   };
 
   const toggleLocale = async () => {
-    if (switchingLocale) return;
+    if (switchingLocale || !canWrite) return;
     setSwitchingLocale(true);
     try {
       const next = locale === 'fa' ? 'en' : 'fa';
@@ -225,7 +227,7 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
   };
 
   const toggleTheme = async () => {
-    if (switchingTheme) return;
+    if (switchingTheme || !canWrite) return;
     const current = useWorkspaceStore.getState().snapshot?.settings;
     if (!current) return;
     setSwitchingTheme(true);
@@ -257,8 +259,12 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
 
   const sections: Array<{ id: SectionKind; label: string; icon: React.ReactNode; dialog: AppDialogKind | null }> = [
     { id: 'notes', label: t('sectionNotes'), icon: <FileText className="h-3.5 w-3.5" aria-hidden />, dialog: null },
-    { id: 'bases', label: t('sectionBases'), icon: <Table2 className="h-3.5 w-3.5" aria-hidden />, dialog: 'bases' },
-    { id: 'canvas', label: t('sectionCanvas'), icon: <Workflow className="h-3.5 w-3.5" aria-hidden />, dialog: 'canvas' },
+    ...(canWrite
+      ? [
+          { id: 'bases' as const, label: t('sectionBases'), icon: <Table2 className="h-3.5 w-3.5" aria-hidden />, dialog: 'bases' as const },
+          { id: 'canvas' as const, label: t('sectionCanvas'), icon: <Workflow className="h-3.5 w-3.5" aria-hidden />, dialog: 'canvas' as const },
+        ]
+      : []),
   ];
 
   const themeIcon =
@@ -375,15 +381,19 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem icon={<LayoutTemplate className="h-4 w-4" />} onSelect={() => openDialog('templates')}>
-              {t('templates')}
-            </DropdownMenuItem>
-            <DropdownMenuItem icon={<CalendarDays className="h-4 w-4" />} onSelect={() => openDialog('daily')}>
-              {t('dailyNotes')}
-            </DropdownMenuItem>
-            <DropdownMenuItem icon={<Tags className="h-4 w-4" />} onSelect={() => openDialog('tags')}>
-              {t('tagsManager')}
-            </DropdownMenuItem>
+            {canWrite ? (
+              <>
+                <DropdownMenuItem icon={<LayoutTemplate className="h-4 w-4" />} onSelect={() => openDialog('templates')}>
+                  {t('templates')}
+                </DropdownMenuItem>
+                <DropdownMenuItem icon={<CalendarDays className="h-4 w-4" />} onSelect={() => openDialog('daily')}>
+                  {t('dailyNotes')}
+                </DropdownMenuItem>
+                <DropdownMenuItem icon={<Tags className="h-4 w-4" />} onSelect={() => openDialog('tags')}>
+                  {t('tagsManager')}
+                </DropdownMenuItem>
+              </>
+            ) : null}
             <DropdownMenuItem icon={<Trash2 className="h-4 w-4" />} onSelect={() => openDialog('trash')}>
               {t('trash')}
               {trashCount > 0 ? (
@@ -396,17 +406,21 @@ export function TopBar({ dialog, onDialogChange }: TopBarProps) {
             <DropdownMenuItem icon={<Command className="h-4 w-4" />} onSelect={() => openDialog('palette')}>
               {t('commandPalette')}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              icon={<Languages className="h-4 w-4" />}
-              disabled={switchingLocale}
-              onSelect={() => void toggleLocale()}
-            >
-              {locale === 'fa' ? 'English' : 'فارسی'}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem icon={<Settings className="h-4 w-4" />} onSelect={() => openDialog('settings')}>
-              {t('settings')}
-            </DropdownMenuItem>
+            {canWrite ? (
+              <>
+                <DropdownMenuItem
+                  icon={<Languages className="h-4 w-4" />}
+                  disabled={switchingLocale}
+                  onSelect={() => void toggleLocale()}
+                >
+                  {locale === 'fa' ? 'English' : 'فارسی'}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem icon={<Settings className="h-4 w-4" />} onSelect={() => openDialog('settings')}>
+                  {t('settings')}
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
 

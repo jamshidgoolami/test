@@ -28,15 +28,15 @@ function removeLayer(name) {
   db.prepare('DELETE FROM map_layers WHERE name = ?').run(name);
 }
 
-test('a database-only restore succeeds when referenced MBTiles already exist', () => {
+test('a database-only restore succeeds when referenced MBTiles already exist', async () => {
   const name = `existing-map-${Date.now()}`;
   const fileName = `${name}.mbtiles`;
   fs.mkdirSync(MBTILES_DIR, { recursive: true });
   fs.writeFileSync(path.join(MBTILES_DIR, fileName), 'existing-map');
   addLayer(name, fileName);
-  const backup = createBackup({ includeMbtiles: false, reason: 'map-existing' });
+  const backup = await createBackup({ includeMbtiles: false, reason: 'map-existing' });
   try {
-    const result = restoreBackup(backup.dir, { force: true, restoreMbtiles: false });
+    const result = await restoreBackup(backup.dir, { force: true, restoreMbtiles: false });
     assert.equal(result.restored, true);
     assert.ok(db.prepare('SELECT id FROM map_layers WHERE name = ?').get(name));
   } finally {
@@ -45,13 +45,13 @@ test('a database-only restore succeeds when referenced MBTiles already exist', (
   }
 });
 
-test('a database-only restore is rejected when a referenced MBTiles file is missing', () => {
+test('a database-only restore is rejected when a referenced MBTiles file is missing', async () => {
   const name = `missing-map-${Date.now()}`;
   const fileName = `${name}.mbtiles`;
   addLayer(name, fileName);
-  const backup = createBackup({ includeMbtiles: false, reason: 'map-missing' });
+  const backup = await createBackup({ includeMbtiles: false, reason: 'map-missing' });
   try {
-    assert.throws(
+    await assert.rejects(
       () => restoreBackup(backup.dir, { force: true, restoreMbtiles: false }),
       (error) => /فایل‌های نقشهٔ غایب/.test(error.message)
     );

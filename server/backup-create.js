@@ -27,7 +27,10 @@ import {
   mbtilesFiles,
   attachmentFiles,
   attachmentsBytes,
+  notesPgDir,
+  notesUploadsBytes,
 } from './backup-files.js';
+import { loadNotesModule } from './notes-runtime.js';
 import { isBackupRunning, isRestoreRunning, setBackupRunning } from './backup-state.js';
 import { pruneBackupsByPolicy, pruneBackups } from './backup-retention.js';
 
@@ -35,9 +38,9 @@ import { pruneBackupsByPolicy, pruneBackups } from './backup-retention.js';
  * ساخت یک مجموعهٔ پشتیبان کامل (پایگاه‌داده + MBTiles).
  *
  * @param {{includeMbtiles?: boolean, keep?: number, reason?: string}} [options]
- * @returns {{name: string, dir: string, manifest: object}}
+ * @returns {Promise<{name: string, dir: string, manifest: object}>}
  */
-function createBackup({ includeMbtiles = true, includeAttachments = true, keep = null, reason = 'manual' } = {}) {
+async function createBackup({ includeMbtiles = true, includeAttachments = true, keep = null, reason = 'manual' } = {}) {
   if (isRestoreRunning()) throw new DbError(DB_ERROR_CODES.BUSY, 'بازیابی در جریان است؛ پشتیبان‌گیری ممکن نیست.', { status: 409 });
   if (isBackupRunning()) throw new DbError(DB_ERROR_CODES.BUSY, 'یک پشتیبان‌گیری دیگر در جریان است.', { status: 409 });
   if (String(DB_PATH).startsWith(':')) throw new DbError(DB_ERROR_CODES.BACKUP_INVALID, 'برای پایگاه‌دادهٔ درون‌حافظه‌ای پشتیبان‌گیری فایلی ممکن نیست.', { status: 400 });
@@ -52,8 +55,9 @@ function createBackup({ includeMbtiles = true, includeAttachments = true, keep =
     const dbBytes = Math.max(fileSizeBytes(DB_PATH), 1024 * 1024);
     const tilesBytes = includeMbtiles ? mbtilesFiles().reduce((sum, f) => sum + fileSizeBytes(path.join(MBTILES_DIR, f)), 0) : 0;
     const attachmentBytes = includeAttachments ? attachmentsBytes() : 0;
+    const notesBytes = notesUploadsBytes();
     const keyBytes = credentialKeySource() === 'file' ? fileSizeBytes(CREDENTIAL_KEY_FILE) : 0;
-    requireDiskSpace(dbBytes * 2 + tilesBytes + attachmentBytes + keyBytes + 8 * 1024 * 1024, 'ساخت پشتیبان');
+    requireDiskSpace(dbBytes * 2 + tilesBytes + attachmentBytes + notesBytes + keyBytes + 8 * 1024 * 1024, 'ساخت پشتیبان');
 
     // ۱) انتقال WAL به فایل اصلی تا عکس لحظه‌ای شامل همهٔ تراکنش‌های تأییدشده باشد
     const checkpoint = db.checkpoint('TRUNCATE');
@@ -143,7 +147,24 @@ function createBackup({ includeMbtiles = true, includeAttachments = true, keep =
       }
     }
 
-    // ۳-ج) کلید رمزنگاری: فایل مستقل و ۰۶۰۰ در secrets/. اگر کلید از env
+    // ۳-ج) دادهٔ نگار: پایگاه‌دادهٔ PGlite با snapshot رسمی dumpDataDir و
+    // پیوست‌های notes-uploads کامل کپی می‌شوند.
+    const notesPresent = fs.existsSync(path.join(notesPgDir(), 'PG_VERSION'));
+    let notes = { present: false, db: null, uploads: [], uploadCount: 0, uploadBytes: 0 };
+    if (notesPresent || notesBytes > 0) {
+      const maintenance = await loadNotesModule('lib/maintenance.ts');
+      const dumped = await maintenance.dumpNotesForBackup(workDir);
+      notes = {
+        present: Boolean(dumped.db || dumped.uploads.length),
+        db: dumped.db,
+        uploads: dumped.uploads,
+        uploadCount: dumped.uploads.length,
+        uploadBytes: dumped.uploads.reduce((sum, item) => sum + Number(item.size || 0), 0),
+      };
+      if (dumped.db && !notes.present) notes.present = true;
+    }
+
+    // ۳-د) کلید رمزنگاری: فایل مستقل و ۰۶۰۰ در secrets/. اگر کلید از env
     // می‌آید، در پشتیبان کپی نمی‌شود و اپراتور باید همان راز را جداگانه در
     // Secret Manager نگه دارد؛ مانیفست این را صریح ثبت می‌کند.
     const keySource = credentialKeySource();
@@ -197,6 +218,7 @@ function createBackup({ includeMbtiles = true, includeAttachments = true, keep =
       mbtiles,
       attachments,
       attachmentBytes: attachments.reduce((sum, item) => sum + item.size, 0),
+      notes,
       credentialsKey,
       checkpoint,
       settings: {
@@ -228,6 +250,8 @@ function createBackup({ includeMbtiles = true, includeAttachments = true, keep =
       dbBytes: manifest.db.size,
       mbtiles: mbtiles.length,
       attachments: attachments.length,
+      notesDb: Boolean(notes.db),
+      notesUploads: notes.uploadCount,
       credentialsKey: credentialsKey.source,
       durationMs: manifest.durationMs,
       pruned,

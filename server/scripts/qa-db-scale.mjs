@@ -403,7 +403,7 @@ log('retention done', JSON.stringify(report.phases.retention));
 /* ---------- Backup/Restore در مقیاس ---------- */
 
 const backupStarted = Date.now();
-const backup = createBackup({ reason: 'scale', includeMbtiles: false });
+const backup = await createBackup({ reason: 'scale', includeMbtiles: false });
 const backupDuration = Date.now() - backupStarted;
 const verifyStarted = Date.now();
 const verification = verifyBackup(backup.dir);

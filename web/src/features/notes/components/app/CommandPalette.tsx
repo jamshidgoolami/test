@@ -23,6 +23,7 @@ import { inputClass } from '@/features/notes/components/ui/Button';
 import type { AppDialogKind } from './TopBar';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useNoteActions } from '@/features/notes/hooks/use-note-actions';
+import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
 import { applySettingsToDocument, nextThemeMode, syncMainTheme } from '@/features/notes/lib/apply-settings';
 import { cn } from '@/features/notes/lib/utils';
@@ -50,6 +51,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
   const { t, locale } = useI18n();
   const snapshot = useWorkspaceStore((state) => state.snapshot);
   const { createNote } = useNoteActions();
+  const canWrite = useCanWriteNotes();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -62,6 +64,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
   }, [open]);
 
   const toggleTheme = async () => {
+    if (!canWrite) return;
     const current = useWorkspaceStore.getState().snapshot?.settings;
     if (!current) return;
     const nextTheme: ThemeKind = nextThemeMode(current.theme);
@@ -82,6 +85,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
   };
 
   const toggleLocale = async () => {
+    if (!canWrite) return;
     try {
       const next = locale === 'fa' ? 'en' : 'fa';
       const settings = await apiFetch<UserSettingsDTO>('/api/negar/settings', { method: 'PUT', body: { locale: next } });
@@ -97,6 +101,9 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
       fn();
     };
     const commands: PaletteItem[] = [
+      ...(!canWrite
+        ? []
+        : [
       {
         id: 'cmd:new-note',
         section: t('paletteCommands'),
@@ -178,6 +185,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
         icon: <Languages className="h-4 w-4" />,
         run: closeAnd(() => void toggleLocale()),
       },
+          ]),
       {
         id: 'cmd:tree',
         section: t('paletteCommands'),
@@ -221,7 +229,7 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
     }));
     return [...commands, ...folderItems, ...noteItems];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshot, t, locale, onOpenChange, onOpenDialog, createNote]);
+  }, [snapshot, t, locale, onOpenChange, onOpenDialog, createNote, canWrite]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('fa');

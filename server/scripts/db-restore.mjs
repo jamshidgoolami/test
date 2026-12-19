@@ -36,7 +36,7 @@ if (dryRun) {
 }
 
 try {
-  const result = restoreBackup(source, { restoreMbtiles, force });
+  const result = await restoreBackup(source, { restoreMbtiles, force });
   console.log(JSON.stringify({ ok: true, ...result }, null, 2));
   db.close();
   process.exit(0);

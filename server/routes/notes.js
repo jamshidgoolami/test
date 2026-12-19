@@ -5,11 +5,16 @@
  * مستقیماً از سورس TypeScript اجرا می‌شوند) وصل می‌کند. ماژول نگار از
  * PGlite (PostgreSQL درون‌پردازشی) استفاده می‌کند و داده‌هایش در
  * data/notes-pg نگه داشته می‌شود.
+ *
+ * هویت درخواست فقط از نشست تأییدشدهٔ NetWatch (req.user) گرفته و از طریق
+ * AsyncLocalStorage به لایهٔ نگار داده می‌شود؛ هیچ هدر/کوئری/بدنه‌ای نمی‌تواند
+ * آن را تغییر دهد.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hasPermission } from '../permissions.js';
+import { hasPermission, permissionsForUser } from '../permissions.js';
+import { ensureTsx, loadNotesModule } from '../notes-runtime.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const routesRoot = path.resolve(here, '../notes/src/app/api');
@@ -95,6 +100,14 @@ async function createRequest(req) {
   return new Request(url, { method, headers, body });
 }
 
+function forbidden(res, permission) {
+  const message =
+    permission === 'notes:write'
+      ? 'شما اجازهٔ ویرایش یادداشت‌ها را ندارید.'
+      : 'شما اجازهٔ مشاهدهٔ یادداشت‌ها را ندارید.';
+  return res.status(403).json({ error: { code: 'FORBIDDEN', message } });
+}
+
 async function handle(req, res) {
   const method = String(req.method || 'GET').toUpperCase();
   const pathname = (req.url || '/').split('?')[0];
@@ -114,10 +127,13 @@ async function handle(req, res) {
   }
 
   // Notes follow the main application's RBAC: viewers can read, operators can edit.
+  // The JSON backup download is also restricted to writers so viewers cannot
+  // export the whole workspace.
   const safe = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
-  const permission = safe ? 'notes:read' : 'notes:write';
+  const backupDownload = safe && pathname === '/backup';
+  const permission = !safe || backupDownload ? 'notes:write' : 'notes:read';
   if (!req.user || !hasPermission(req.user, permission)) {
-    return res.status(403).json({ error: 'شما مجوز انجام این عملیات را ندارید.' });
+    return forbidden(res, permission);
   }
 
   const mod = await loadModule(matched);
@@ -129,10 +145,23 @@ async function handle(req, res) {
   try {
     request = await createRequest(req);
   } catch (error) {
-    return res.status(error.status || 400).json({ error: error.message || 'Bad request' });
+    return res.status(error.status || 400).json({
+      error: { code: error.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON', message: error.message || 'Bad request' },
+    });
   }
   const context = { params: Promise.resolve(params) };
-  const response = await handler(request, context);
+  const identity = {
+    userId: String(req.user.id),
+    username: String(req.user.username),
+    displayName: String(req.user.displayName || req.user.username),
+    role: String(req.user.role || 'viewer'),
+    permissions: permissionsForUser(req.user),
+  };
+  const requestContext = await loadNotesModule('lib/request-context.ts');
+  const response = await requestContext.runWithNotesIdentity(identity, async () => {
+    await requestContext.waitForNotesMaintenance();
+    return requestContext.trackNotesRequest(() => handler(request, context));
+  });
   res.status(response.status);
   response.headers.forEach((value, key) => {
     if (key.toLowerCase() === 'set-cookie') return;
@@ -153,10 +182,12 @@ let initPromise = null;
 function initialize() {
   if (!initPromise) {
     initPromise = (async () => {
-      const { register } = await import('tsx/esm/api');
-      register();
+      await ensureTsx();
       routes = collectRoutes(routesRoot);
-    })();
+    })().catch((error) => {
+      initPromise = null;
+      throw error;
+    });
   }
   return initPromise;
 }

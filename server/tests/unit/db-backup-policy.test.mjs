@@ -24,8 +24,8 @@ const { createBackup, verifyBackup, restoreBackup, restoreStatus, pruneBackupsBy
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 addDevice(db, { name: 'policy-device', ip: '10.77.9.1', status: 'online' });
 
-test('manifest records time, app version, schema version, size and checksum', () => {
-  const { manifest } = createBackup({ reason: 'policy-test' });
+test('manifest records time, app version, schema version, size and checksum', async () => {
+  const { manifest } = await createBackup({ reason: 'policy-test' });
   assert.equal(manifest.appVersion, pkg.version);
   assert.equal(APP_VERSION, pkg.version);
   assert.equal(Number(manifest.schemaVersion), SCHEMA_VERSION);
@@ -74,8 +74,8 @@ test('GFS pruning keeps 7 daily and 4 weekly snapshots', () => {
   assert.ok(removed.length > 0);
 });
 
-test('a backup from a newer schema is rejected before restore', () => {
-  const backup = createBackup({ reason: 'schema-guard' });
+test('a backup from a newer schema is rejected before restore', async () => {
+  const backup = await createBackup({ reason: 'schema-guard' });
   const manifestPath = path.join(backup.dir, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   manifest.schemaVersion = SCHEMA_VERSION + 5;
@@ -85,9 +85,9 @@ test('a backup from a newer schema is rejected before restore', () => {
   assert.ok(report.errors.some((e) => /جدیدتر/.test(e)), report.errors.join(' | '));
 });
 
-test('restore reports its status for the UI', () => {
-  const backup = createBackup({ reason: 'status-test' });
-  const result = restoreBackup(backup.dir, { force: true });
+test('restore reports its status for the UI', async () => {
+  const backup = await createBackup({ reason: 'status-test' });
+  const result = await restoreBackup(backup.dir, { force: true });
   assert.equal(result.restored, true);
   const status = restoreStatus();
   assert.equal(status.status, 'completed');

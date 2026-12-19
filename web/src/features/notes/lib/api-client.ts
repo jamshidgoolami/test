@@ -1,5 +1,5 @@
-import type { ApiErrorBody } from '@/features/notes/lib/types';
-import { translate, type TranslationKey } from '@/features/notes/lib/i18n';
+import type { ApiErrorBody } from './types.ts';
+import { translate, type TranslationKey } from './i18n.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -73,11 +73,27 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
   }
 
   if (!response.ok) {
-    const errorBody = (payload as ApiErrorBody | null)?.error;
+    // Notes errors use { error: { code, message, details } }. NetWatch middleware
+    // may still return { error: "..." } or a plain body; map both to a stable code
+    // so the UI always shows a clear localized message instead of a generic one.
+    const rawError = (payload as { error?: unknown } | null)?.error;
+    const errorBody = rawError && typeof rawError === 'object' ? (rawError as ApiErrorBody['error']) : null;
+    const fallbackCodeByStatus: Record<number, string> = {
+      400: 'VALIDATION_ERROR',
+      401: 'UNAUTHORIZED',
+      403: 'FORBIDDEN',
+      404: 'NOT_FOUND',
+      405: 'METHOD_NOT_ALLOWED',
+      409: 'CONFLICT',
+      413: 'PAYLOAD_TOO_LARGE',
+      415: 'UNSUPPORTED_MEDIA_TYPE',
+      422: 'VALIDATION_ERROR',
+    };
+    const plainMessage = typeof rawError === 'string' ? rawError : null;
     throw new ApiError(
       response.status,
-      errorBody?.code || 'INTERNAL_ERROR',
-      errorBody?.message || response.statusText || 'Request failed',
+      errorBody?.code || fallbackCodeByStatus[response.status] || 'INTERNAL_ERROR',
+      errorBody?.message || plainMessage || response.statusText || 'Request failed',
       errorBody?.details,
     );
   }
@@ -89,6 +105,9 @@ export function errorMessage(error: unknown, locale: 'fa' | 'en'): string {
     const key = `err.${error.code}` as TranslationKey;
     const translated = translate(locale, key);
     if (translated !== key) return translated;
+    if (error.status === 403) return translate(locale, 'err.FORBIDDEN');
+    if (error.status === 401) return translate(locale, 'err.UNAUTHORIZED');
+    if (error.status === 413) return translate(locale, 'err.PAYLOAD_TOO_LARGE');
     return error.message;
   }
   if (error instanceof Error) return error.message;

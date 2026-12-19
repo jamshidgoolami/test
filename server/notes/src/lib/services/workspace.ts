@@ -13,6 +13,8 @@ import { listPropertyDefinitions } from './properties';
 import { DEFAULT_SETTINGS, ensureInboxFolder, folderDto, iso, noteSummaryDto, settingsToDto, untitled } from './shared';
 import { listTags } from './tags';
 import { countTrash } from './trash';
+import { getNotesIdentity } from '../request-context';
+import { logEvent } from '../../../../logger.mjs';
 import type {
   CalendarKind,
   Locale,
@@ -66,34 +68,176 @@ export async function ensureDefaultWorkspace(): Promise<void> {
   });
 }
 
-let defaultWorkspaceReady: Promise<void> | null = null;
+const identityReady = new Map<string, Promise<void>>();
+let identitySchemaReady: Promise<void> | null = null;
 
-/** Runs the default-workspace bootstrap once per server process instead of on every request. */
-function ensureDefaultWorkspaceOnce(): Promise<void> {
-  if (!defaultWorkspaceReady) {
-    defaultWorkspaceReady = ensureDefaultWorkspace().catch((error) => {
-      defaultWorkspaceReady = null;
+function identityEmail(identity: { username: string }): string {
+  return `${identity.username.toLowerCase()}@netwatch.local`;
+}
+
+async function ensureIdentitySchema(): Promise<void> {
+  if (!identitySchemaReady) {
+    identitySchemaReady = db
+      .execute(
+        sql`CREATE TABLE IF NOT EXISTS negar_identity_migrations (
+              name text PRIMARY KEY,
+              applied_at timestamptz NOT NULL DEFAULT now(),
+              details jsonb
+            )`,
+      )
+      .then(() => undefined)
+      .catch((error) => {
+        identitySchemaReady = null;
+        throw error;
+      });
+  }
+  return identitySchemaReady;
+}
+
+/**
+ * Creates (idempotently) the Negar user/workspace/settings for the verified
+ * NetWatch user. The legacy demo workspace (demo@negar.local) is adopted by the
+ * first NetWatch administrator exactly once, so existing notes are not lost.
+ */
+async function ensureWorkspaceForIdentity(identity: {
+  username: string;
+  displayName: string;
+  role: string;
+}): Promise<void> {
+  await ensureIdentitySchema();
+  const email = identityEmail(identity);
+  const displayName = identity.displayName || identity.username;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`negar_identity:${email}`})::bigint)`);
+    let [user] = await tx.select().from(users).where(eq(users.email, email)).limit(1);
+    if (!user) {
+      const [created] = await tx
+        .insert(users)
+        .values({ email, name: displayName })
+        .returning();
+      user = created;
+    } else if (user.name !== displayName) {
+      await tx.update(users).set({ name: displayName }).where(eq(users.id, user.id));
+      user = { ...user, name: displayName };
+    }
+
+    if (identity.role === 'admin') {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('negar_legacy_workspace')::bigint)`);
+      const marker = await tx.execute(
+        sql`SELECT name FROM negar_identity_migrations WHERE name = 'legacy-default-workspace' LIMIT 1`,
+      );
+      const alreadyMigrated = ((marker.rows ?? []) as Array<{ name: string }>).length > 0;
+      if (!alreadyMigrated) {
+        const legacyEmail = DEFAULT_EMAIL();
+        const [legacy] = await tx.select().from(users).where(eq(users.email, legacyEmail)).limit(1);
+        if (legacy && legacy.id !== user.id) {
+          const legacyWorkspaces = await tx
+            .select()
+            .from(workspaces)
+            .where(eq(workspaces.ownerId, legacy.id))
+            .orderBy(asc(workspaces.createdAt));
+          if (legacyWorkspaces.length > 0) {
+            await tx
+              .update(workspaces)
+              .set({ ownerId: user.id, updatedAt: new Date() })
+              .where(eq(workspaces.ownerId, legacy.id));
+            const [legacySettings] = await tx
+              .select()
+              .from(userSettings)
+              .where(eq(userSettings.userId, legacy.id))
+              .limit(1);
+            if (legacySettings) {
+              await tx.delete(userSettings).where(eq(userSettings.userId, user.id));
+              await tx.update(userSettings).set({ userId: user.id }).where(eq(userSettings.id, legacySettings.id));
+            }
+            await tx.update(notes).set({ createdById: user.id }).where(eq(notes.createdById, legacy.id));
+            await tx.update(notes).set({ updatedById: user.id }).where(eq(notes.updatedById, legacy.id));
+            await tx.delete(users).where(eq(users.id, legacy.id));
+            await tx.execute(
+              sql`INSERT INTO negar_identity_migrations (name, details)
+                  VALUES ('legacy-default-workspace', ${JSON.stringify({
+                    from: legacyEmail,
+                    to: email,
+                    username: identity.username,
+                    workspaces: legacyWorkspaces.length,
+                  })}::jsonb)
+                  ON CONFLICT (name) DO NOTHING`,
+            );
+            try {
+              logEvent('info', 'notes_legacy_workspace_migrated', {
+                from: legacyEmail,
+                to: email,
+                username: identity.username,
+                workspaces: legacyWorkspaces.length,
+              });
+            } catch {
+              /* audit logging must not block workspace adoption */
+            }
+          }
+        }
+      }
+    }
+
+    let [workspace] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.ownerId, user.id))
+      .orderBy(asc(workspaces.createdAt))
+      .limit(1);
+    if (!workspace) {
+      const [created] = await tx
+        .insert(workspaces)
+        .values({ name: 'فضای کاری من', ownerId: user.id })
+        .returning();
+      workspace = created;
+    }
+
+    const [settings] = await tx
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, user.id))
+      .limit(1);
+    if (!settings) {
+      await tx.insert(userSettings).values({ userId: user.id, locale: 'fa', calendar: 'jalali' });
+    }
+    const locale = settings?.locale === 'en' ? 'en' : 'fa';
+    await ensureInboxFolder(tx, workspace.id, locale);
+  });
+}
+
+function ensureIdentityOnce(identity: { username: string; displayName: string; role: string }): Promise<void> {
+  const key = `${identityEmail(identity)}:${identity.role}`;
+  let ready = identityReady.get(key);
+  if (!ready) {
+    ready = ensureWorkspaceForIdentity(identity).catch((error) => {
+      identityReady.delete(key);
       throw error;
     });
+    identityReady.set(key, ready);
   }
-  return defaultWorkspaceReady;
+  return ready;
 }
 
 export function resetDefaultWorkspaceCache(): void {
-  defaultWorkspaceReady = null;
+  identityReady.clear();
 }
 
 export async function getDefaultContext(): Promise<RoleContext> {
-  await ensureDefaultWorkspaceOnce();
-  const [user] = await db.select().from(users).where(eq(users.email, DEFAULT_EMAIL())).limit(1);
-  if (!user) throw new AppError('NOT_INITIALIZED', 'Default workspace is not initialised', 500);
+  const identity = getNotesIdentity();
+  if (!identity?.username) {
+    throw new AppError('UNAUTHORIZED', 'Authentication is required', 401);
+  }
+  await ensureIdentityOnce(identity);
+  const email = identityEmail(identity);
+  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  if (!user) throw new AppError('NOT_INITIALIZED', 'Workspace is not initialised', 500);
   const [workspace] = await db
     .select()
     .from(workspaces)
     .where(eq(workspaces.ownerId, user.id))
     .orderBy(asc(workspaces.createdAt))
     .limit(1);
-  if (!workspace) throw new AppError('NOT_INITIALIZED', 'Default workspace is not initialised', 500);
+  if (!workspace) throw new AppError('NOT_INITIALIZED', 'Workspace is not initialised', 500);
   const [settings] = await db
     .select()
     .from(userSettings)

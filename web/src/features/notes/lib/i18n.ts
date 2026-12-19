@@ -1,7 +1,7 @@
-import type { Locale } from '@/features/notes/lib/types';
-import { stage2Dictionaries } from '@/features/notes/lib/i18n-stage2';
-import { stage3Dictionaries } from '@/features/notes/lib/i18n-stage3';
-import { stage4Dictionaries } from '@/features/notes/lib/i18n-stage4';
+import type { Locale } from './types.ts';
+import { stage2Dictionaries } from './i18n-stage2.ts';
+import { stage3Dictionaries } from './i18n-stage3.ts';
+import { stage4Dictionaries } from './i18n-stage4.ts';
 
 const fa = {
   appName: 'نگار',
@@ -338,6 +338,13 @@ const fa = {
   'err.INTERNAL_ERROR': 'خطای غیرمنتظره در سرور رخ داد.',
   'err.NETWORK_ERROR': 'اتصال به سرور برقرار نشد. اتصال اینترنت خود را بررسی کنید.',
   'err.NOT_INITIALIZED': 'فضای کاری هنوز آماده نشده است.',
+  'err.FORBIDDEN': 'شما اجازهٔ ویرایش یادداشت‌ها را ندارید.',
+  'err.UNAUTHORIZED': 'برای دسترسی به یادداشت‌ها باید وارد شوید.',
+  'err.PAYLOAD_TOO_LARGE': 'حجم درخواست بیش از حد مجاز است.',
+  'err.UNSUPPORTED_MEDIA_TYPE': 'قالب درخواست پشتیبانی نمی‌شود.',
+  'err.METHOD_NOT_ALLOWED': 'این عملیات مجاز نیست.',
+  'err.CONFLICT': 'این مورد هم‌زمان تغییر کرده است؛ صفحه را دوباره بارگذاری کنید.',
+  'err.CROSS_ORIGIN_REQUEST': 'درخواست از مبدأ نامعتبر ارسال شده است.',
 } as const;
 
 export type TranslationKey =
@@ -680,6 +687,13 @@ const en: Record<keyof typeof fa, string> = {
   'err.INTERNAL_ERROR': 'An unexpected server error occurred.',
   'err.NETWORK_ERROR': 'Could not reach the server. Check your internet connection.',
   'err.NOT_INITIALIZED': 'The workspace is not ready yet.',
+  'err.FORBIDDEN': 'You do not have permission to edit notes.',
+  'err.UNAUTHORIZED': 'Sign in to access notes.',
+  'err.PAYLOAD_TOO_LARGE': 'The request is too large.',
+  'err.UNSUPPORTED_MEDIA_TYPE': 'The request format is not supported.',
+  'err.METHOD_NOT_ALLOWED': 'This operation is not allowed.',
+  'err.CONFLICT': 'This item changed at the same time; reload the page.',
+  'err.CROSS_ORIGIN_REQUEST': 'The request came from an invalid origin.',
 };
 
 export const translations: Record<Locale, Record<TranslationKey, string>> = {

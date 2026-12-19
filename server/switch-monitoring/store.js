@@ -1049,8 +1049,8 @@ function rollupAndPrune(beforeTs, { maxBuckets = 2000 } = {}) {
  * نگهداشت: رول‌آپ و حذف خام (اتمیک، سطل‌به‌سطل)، سپس پاک‌سازی جدول‌های دیگر.
  * @returns {{rolled:number, deleted:number, buckets:number}}
  */
-export function pruneSwitchMetrics({ rawHours = 48, hourlyDays = 30, eventDays = 90, pollDays = 7 } = {}) {
-  const now = Date.now();
+export function pruneSwitchMetrics({ rawHours = 48, hourlyDays = 30, eventDays = 90, pollDays = 7, now: explicitNow = null } = {}) {
+  const now = Number.isFinite(Number(explicitNow)) && explicitNow !== null ? Number(explicitNow) : Date.now();
   const rawBefore = now - Math.max(1, rawHours) * HOUR;
   // مرز به ابتدای سطل ساعتی گرد می‌شود تا سطل نیمه‌کاره هرگز تجمیع/حذف نشود.
   const cutoffHour = Math.floor(rawBefore / HOUR) * HOUR;

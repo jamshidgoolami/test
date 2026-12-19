@@ -2,6 +2,7 @@ export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'INVALID_JSON'
   | 'NOT_FOUND'
+  | 'FORBIDDEN'
   | 'NOTE_NOT_FOUND'
   | 'FOLDER_NOT_FOUND'
   | 'TAG_NOT_FOUND'

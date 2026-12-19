@@ -33,7 +33,7 @@ fs.writeFileSync(
   Buffer.concat([Buffer.from('SQLite format 3\0'), crypto.randomBytes(512)])
 );
 
-const backup = createBackup({ reason: 'empty-restore-test' });
+const backup = await createBackup({ reason: 'empty-restore-test' });
 const targetDir = fs.mkdtempSync(path.join(os.tmpdir(), 'netwatch-empty-target-'));
 
 after(() => {
@@ -82,8 +82,8 @@ test('a complete backup restores database, MBTiles, attachments and key into an 
   assert.ok(fs.existsSync(path.join(targetDir, 'mbtiles', tileName)), 'MBTiles restored');
 });
 
-test('an incomplete backup is rejected before touching an empty target', () => {
-  const incomplete = createBackup({ reason: 'incomplete-empty-target' });
+test('an incomplete backup is rejected before touching an empty target', async () => {
+  const incomplete = await createBackup({ reason: 'incomplete-empty-target' });
   fs.unlinkSync(path.join(incomplete.dir, 'attachments', attachment.storedName));
   const freshTarget = fs.mkdtempSync(path.join(os.tmpdir(), 'netwatch-empty-reject-'));
   try {

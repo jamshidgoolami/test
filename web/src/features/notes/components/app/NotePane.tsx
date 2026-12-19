@@ -30,6 +30,7 @@ import { NoteEditor } from '@/features/notes/components/editor/NoteEditor';
 import { Toolbar, type EditorDialogKind } from '@/features/notes/components/editor/Toolbar';
 import { ImageDialog, InternalLinkDialog, LinkDialog } from '@/features/notes/components/editor/EditorDialogs';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
+import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
 import { ApiError, apiFetch, errorMessage } from '@/features/notes/lib/api-client';
 import { formatDateOnly } from '@/features/notes/lib/calendar';
 import { editorHtmlToMarkdown, markdownToHtml } from '@/features/notes/lib/markdown/client';
@@ -78,6 +79,7 @@ interface NotePaneProps {
 
 export function NotePane({ noteId, active }: NotePaneProps) {
   const { t, locale, calendar, isRtl } = useI18n();
+  const canWrite = useCanWriteNotes();
   const snapshot = useWorkspaceStore((state) => state.snapshot);
   const folders = snapshot?.folders ?? [];
   const reloadTick = useNoteCacheStore((state) => state.reloadTicks[noteId] ?? 0);
@@ -99,6 +101,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const [note, setNote] = useState<NoteDetailDTO | null>(null);
   const [title, setTitle] = useState('');
   const [mode, setMode] = useState<EditorMode>('edit');
+  const viewMode: EditorMode = canWrite ? mode : 'read';
   const [sourceMarkdown, setSourceMarkdown] = useState('');
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -913,7 +916,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
               {currentStatus.icon}
               {currentStatus.label}
             </span>
-            <Tip label={`${t('saveNow')} (Ctrl/⌘ + S)`}>
+            {canWrite ? <Tip label={`${t('saveNow')} (Ctrl/⌘ + S)`}>
               <Button
                 variant="soft"
                 size="sm"
@@ -925,12 +928,12 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                 {status === 'saving' ? null : <Save className="h-3.5 w-3.5" aria-hidden />}
                 <span className="hidden sm:inline">{t('save')}</span>
               </Button>
-            </Tip>
+            </Tip> : null}
           </div>
         </div>
 
         <div className="mt-2">
-          {mode === 'read' ? (
+          {viewMode === 'read' ? (
             <h1 dir="auto" className="pb-1 text-2xl font-extrabold leading-[1.5] tracking-tight text-ink sm:text-[1.75rem]">
               {note.icon ? <span className="me-1.5">{note.icon}</span> : null}
               {title || t('untitled')}
@@ -952,8 +955,8 @@ export function NotePane({ noteId, active }: NotePaneProps) {
 
         <div className="no-print mt-1.5 flex flex-wrap items-center gap-2 pb-2.5">
           <div className="inline-flex rounded-xl border border-line/60 bg-surface-2 p-1" role="group">
-            {modeButton('edit', t('modeEdit'), <PencilLine className="h-3.5 w-3.5" aria-hidden />)}
-            {modeButton('source', t('modeSource'), <FileCode2 className="h-3.5 w-3.5" aria-hidden />)}
+            {canWrite ? modeButton('edit', t('modeEdit'), <PencilLine className="h-3.5 w-3.5" aria-hidden />) : null}
+            {canWrite ? modeButton('source', t('modeSource'), <FileCode2 className="h-3.5 w-3.5" aria-hidden />) : null}
             {modeButton('read', t('modeRead'), <BookOpen className="h-3.5 w-3.5" aria-hidden />)}
           </div>
 
@@ -994,28 +997,30 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                 <List className="h-4 w-4" aria-hidden />
               </button>
             </Tip>
-            <Tip label={note.pinned ? t('noteUnpin') : t('notePin')}>
-              <button
-                type="button"
-                onClick={() => void handleToggleFlag('pinned')}
-                aria-label={note.pinned ? t('noteUnpin') : t('notePin')}
-                aria-pressed={note.pinned}
-                className="icon-btn icon-btn-sm"
-              >
-                <Pin className="h-4 w-4" aria-hidden />
-              </button>
-            </Tip>
-            <Tip label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}>
-              <button
-                type="button"
-                onClick={() => void handleToggleFlag('favorite')}
-                aria-label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}
-                aria-pressed={note.favorite}
-                className="icon-btn icon-btn-sm icon-btn-amber"
-              >
-                <Star className={`h-4 w-4 ${note.favorite ? 'fill-amber-400' : ''}`} aria-hidden />
-              </button>
-            </Tip>
+            {canWrite ? <>
+              <Tip label={note.pinned ? t('noteUnpin') : t('notePin')}>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleFlag('pinned')}
+                  aria-label={note.pinned ? t('noteUnpin') : t('notePin')}
+                  aria-pressed={note.pinned}
+                  className="icon-btn icon-btn-sm"
+                >
+                  <Pin className="h-4 w-4" aria-hidden />
+                </button>
+              </Tip>
+              <Tip label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleFlag('favorite')}
+                  aria-label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}
+                  aria-pressed={note.favorite}
+                  className="icon-btn icon-btn-sm icon-btn-amber"
+                >
+                  <Star className={`h-4 w-4 ${note.favorite ? 'fill-amber-400' : ''}`} aria-hidden />
+                </button>
+              </Tip>
+            </> : null}
           </div>
         </div>
 
@@ -1092,13 +1097,13 @@ export function NotePane({ noteId, active }: NotePaneProps) {
           </div>
         ) : null}
 
-        {mode === 'edit' && (settings?.showToolbar ?? true) ? (
+        {viewMode === 'edit' && (settings?.showToolbar ?? true) ? (
           <div className="pb-3">
             <Toolbar editor={editorInstance} onOpenDialog={setDialog} />
           </div>
         ) : null}
 
-        {mode === 'source' ? (
+        {viewMode === 'source' ? (
           <p className="mb-3 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-[12.5px] leading-6 text-muted">
             {t('sourceHint')}
           </p>
@@ -1109,21 +1114,21 @@ export function NotePane({ noteId, active }: NotePaneProps) {
       <div ref={scrollRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-16 pt-5 sm:px-8">
         <div className="mx-auto w-full" style={{ maxWidth: 'var(--content-max-width, 768px)' }}>
           <div
-            className={mode === 'source' ? 'hidden' : undefined}
-            aria-hidden={mode === 'source'}
+            className={viewMode === 'source' ? 'hidden' : undefined}
+            aria-hidden={viewMode === 'source'}
             dir={settings && settings.textDirection !== 'auto' ? settings.textDirection : undefined}
           >
             <NoteEditor
               initialHtml={note.contentHtml}
               initialContent={note.contentJson}
-              mode={mode}
+              mode={viewMode}
               onEditor={handleEditor}
               onDirty={markDirty}
               onInternalLinkClick={handleInternalLinkClick}
               onStats={setStats}
             />
           </div>
-          {mode === 'source' ? (
+          {viewMode === 'source' ? (
             <textarea
               value={sourceMarkdown}
               onChange={(event) => handleSourceChange(event.target.value)}

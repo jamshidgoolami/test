@@ -69,7 +69,7 @@ function startBackupScheduler({ isLeader = null } = {}) {
   const state = readState();
   lastBackupAt = Number(state.lastBackupAt) || 0;
   lastCheckpointAt = Date.now();
-  const tick = () => {
+  const tick = async () => {
     if (tickRunning || isRestoreRunning()) return;
     tickRunning = true;
     try {
@@ -87,7 +87,7 @@ function startBackupScheduler({ isLeader = null } = {}) {
       const now = Date.now();
       if (now - lastBackupAt >= backupEvery && now >= nextBackupRetryAt) {
         try {
-          const created = createBackup({
+          const created = await createBackup({
             keep: s.backup_prune_enabled === false ? s.backup_keep : null,
             reason: 'scheduled',
           });

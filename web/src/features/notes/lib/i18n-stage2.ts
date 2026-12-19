@@ -1,6 +1,6 @@
 /* Stage 2 translation keys (table tools, Bases, Canvas, extended settings, history, export). */
 
-import type { Locale } from '@/features/notes/lib/types';
+import type { Locale } from './types.ts';
 
 export const faStage2 = {
   tableTools: 'ابزارهای جدول',

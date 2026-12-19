@@ -43,6 +43,7 @@ import { NameDialog } from './NameDialog';
 import { MoveDialog, type MoveTarget } from './MoveDialog';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useNoteActions } from '@/features/notes/hooks/use-note-actions';
+import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
 import { apiFetch, errorMessage, notesCsrfToken } from '@/features/notes/lib/api-client';
 import { cn, folderPathNames, isDescendantFolder } from '@/features/notes/lib/utils';
 import { toast } from '@/features/notes/stores/toast-store';
@@ -94,6 +95,7 @@ export function TreePanel() {
   const notes = snapshot?.notes ?? [];
   const tags = snapshot?.tags ?? [];
   const { createNote } = useNoteActions();
+  const canWrite = useCanWriteNotes();
 
   const treeVisible = useUiStore((state) => state.treeVisible);
   const mobilePanel = useUiStore((state) => state.mobilePanel);
@@ -286,7 +288,7 @@ export function TreePanel() {
   /* ------------------------------ actions ------------------------------- */
 
   const handleCreateRootNote = async () => {
-    if (addingNote) return;
+    if (addingNote || !canWrite) return;
     setAddingNote(true);
     try {
       const folderId = selectedFolderId && folders.some((folder) => folder.id === selectedFolderId)
@@ -301,6 +303,7 @@ export function TreePanel() {
   };
 
   const handleCreateInFolder = async (folderId: string) => {
+    if (!canWrite) return;
     try {
       await createNote(folderId);
     } catch (error) {
@@ -309,7 +312,7 @@ export function TreePanel() {
   };
 
   const handleFolderDialogSubmit = async (name: string) => {
-    if (!folderDialog) return;
+    if (!folderDialog || !canWrite) return;
     if (folderDialog.mode === 'new-root') {
       await apiFetch('/api/negar/folders', { method: 'POST', body: { name, parentId: null } });
       await refresh();
@@ -550,42 +553,46 @@ export function TreePanel() {
           <h2 className="ds-label min-w-0 flex-1 truncate ps-1">
             {t('structure')}
           </h2>
-          <Tip label={t('bulkSelectMode')}>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectMode((value) => !value);
-                setSelectedIds([]);
-                setBulkDialog(null);
-              }}
-              aria-label={t('bulkSelectMode')}
-              aria-pressed={selectMode}
-              className="icon-btn icon-btn-sm"
-            >
-              <CheckSquare2 className="h-4 w-4" aria-hidden />
-            </button>
-          </Tip>
-          <Tip label={t('newNote')}>
-            <button
-              type="button"
-              onClick={() => void handleCreateRootNote()}
-              disabled={addingNote}
-              aria-label={t('newNote')}
-              className="icon-btn icon-btn-sm icon-btn-accent"
-            >
-              <FilePlus2 className="h-4 w-4" aria-hidden />
-            </button>
-          </Tip>
-          <Tip label={t('newFolder')}>
-            <button
-              type="button"
-              onClick={() => setFolderDialog({ mode: 'new-root' })}
-              aria-label={t('newFolder')}
-              className="icon-btn icon-btn-sm"
-            >
-              <FolderPlus className="h-4 w-4" aria-hidden />
-            </button>
-          </Tip>
+          {canWrite ? (
+            <>
+              <Tip label={t('bulkSelectMode')}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectMode((value) => !value);
+                    setSelectedIds([]);
+                    setBulkDialog(null);
+                  }}
+                  aria-label={t('bulkSelectMode')}
+                  aria-pressed={selectMode}
+                  className="icon-btn icon-btn-sm"
+                >
+                  <CheckSquare2 className="h-4 w-4" aria-hidden />
+                </button>
+              </Tip>
+              <Tip label={t('newNote')}>
+                <button
+                  type="button"
+                  onClick={() => void handleCreateRootNote()}
+                  disabled={addingNote}
+                  aria-label={t('newNote')}
+                  className="icon-btn icon-btn-sm icon-btn-accent"
+                >
+                  <FilePlus2 className="h-4 w-4" aria-hidden />
+                </button>
+              </Tip>
+              <Tip label={t('newFolder')}>
+                <button
+                  type="button"
+                  onClick={() => setFolderDialog({ mode: 'new-root' })}
+                  aria-label={t('newFolder')}
+                  className="icon-btn icon-btn-sm"
+                >
+                  <FolderPlus className="h-4 w-4" aria-hidden />
+                </button>
+              </Tip>
+            </>
+          ) : null}
           <Tip label={t('close')}>
             <button
               type="button"
@@ -936,8 +943,8 @@ export function TreePanel() {
                         role="treeitem"
                         aria-expanded={open}
                         aria-level={row.depth + 1}
-                        draggable
-                        onDragStart={(event) => handleDragStart(event, { type: 'folder', id: row.folder.id })}
+                        draggable={canWrite}
+                        onDragStart={(event) => { if (canWrite) handleDragStart(event, { type: 'folder', id: row.folder.id }); }}
                         onDragEnd={clearDrag}
                         onDragOver={(event) => handleDragOver(event, row)}
                         onDrop={(event) => handleRowDrop(event, row)}
@@ -983,7 +990,7 @@ export function TreePanel() {
                           <span className="min-w-0 flex-1 truncate">{row.folder.name}</span>
                           {row.folder.pinned ? <Pin className="h-3 w-3 shrink-0 text-primary/70" aria-hidden /> : null}
                         </button>
-                        <DropdownMenu>
+                        {canWrite ? <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
                               type="button"
@@ -1034,7 +1041,7 @@ export function TreePanel() {
                               </>
                             ) : null}
                           </DropdownMenuContent>
-                        </DropdownMenu>
+                        </DropdownMenu> : null}
                       </div>
                     );
                   }
@@ -1046,8 +1053,8 @@ export function TreePanel() {
                       role="treeitem"
                       aria-selected={activeNoteId === row.note.id}
                       aria-level={row.depth + 1}
-                      draggable
-                      onDragStart={(event) => handleDragStart(event, { type: 'note', id: row.note.id })}
+                      draggable={canWrite}
+                      onDragStart={(event) => { if (canWrite) handleDragStart(event, { type: 'note', id: row.note.id }); }}
                       onDragEnd={clearDrag}
                       onDragOver={(event) => handleDragOver(event, row)}
                       onDrop={(event) => handleRowDrop(event, row)}
@@ -1098,7 +1105,7 @@ export function TreePanel() {
                         ) : null}
                         {row.note.pinned ? <Pin className="h-3 w-3 shrink-0 text-primary/70" aria-hidden /> : null}
                       </button>
-                      <DropdownMenu>
+                      {canWrite ? <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button
                             type="button"
@@ -1147,7 +1154,7 @@ export function TreePanel() {
                             {t('noteDelete')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
-                      </DropdownMenu>
+                      </DropdownMenu> : null}
                     </div>
                   );
                 })}
@@ -1161,16 +1168,18 @@ export function TreePanel() {
                   </span>
                   <p className="mt-2.5 text-[13px] font-semibold text-ink">{t('emptyTreeTitle')}</p>
                   <p className="mt-1 text-[12.5px] leading-5 text-muted">{t('emptyTreeHint')}</p>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => void handleCreateRootNote()}
-                    loading={addingNote}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    {t('newNote')}
-                  </Button>
+                  {canWrite ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => void handleCreateRootNote()}
+                      loading={addingNote}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                      {t('newNote')}
+                    </Button>
+                  ) : null}
                 </div>
               ) : null}
 

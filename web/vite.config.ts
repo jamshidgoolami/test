@@ -2,9 +2,46 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
+
+// Mermaid ships its ELK layout as one ~1.5 MB self-contained chunk even though
+// our documentation diagrams use the default dagre layout. Mermaid's own tiny
+// build falls back to dagre when ELK is unavailable, so resolve that internal
+// lazy import to dagre: this removes the oversized chunk and keeps diagrams
+// working without raising the build warning limit.
+const mermaidChunksDir = path.resolve(rootDir, '../node_modules/mermaid/dist/chunks/mermaid.core');
+let mermaidDagreChunk: string | null = null;
+try {
+  const chunkFiles = fs.readdirSync(mermaidChunksDir);
+  const dagre = chunkFiles.find((name) => /^dagre-.*\.mjs$/.test(name));
+  mermaidDagreChunk = dagre ? path.join(mermaidChunksDir, dagre) : null;
+} catch {
+  mermaidDagreChunk = null;
+}
+
+function mermaidElkFallbackPlugin() {
+  return {
+    name: 'mermaid-elk-fallback',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer?: string) {
+      if (!mermaidDagreChunk) return null;
+      const cleanImporter = importer?.replace(/^file:\/\//, '') || '';
+      const sourcePath = source.startsWith('.') && cleanImporter
+        ? path.resolve(path.dirname(cleanImporter), source)
+        : source;
+      if (/mermaid[\\/]dist[\\/]chunks[\\/]mermaid\.core[\\/]elk-[^/\\]+\.mjs$/.test(sourcePath)) {
+        return mermaidDagreChunk;
+      }
+      if (/^\.\/elk-[^/]+\.mjs$/.test(source) && cleanImporter.startsWith(mermaidChunksDir + path.sep)) {
+        return mermaidDagreChunk;
+      }
+      return null;
+    },
+  };
+}
 
 const extraHosts = (process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS || '')
   .split(',')
@@ -14,7 +51,7 @@ const extraHosts = (process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS || '')
 export default defineConfig({
   root: rootDir,
   // Tailwind 4 از طریق پلاگین اختصاصی Vite اجرا می‌شود؛ postcss و autoprefixer لازم نیستند.
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), mermaidElkFallbackPlugin()],
   resolve: {
     alias: { '@': path.resolve(rootDir, 'src') },
   },

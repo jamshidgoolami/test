@@ -94,7 +94,10 @@ function snapshot(at, ports, macs = []) {
 }
 
 let created = null;
-const t0 = Date.now() - 120_000;
+// زمان آزمون ثابت است تا نتیجه به ساعت دیوار یا ترتیب آزمون‌ها وابسته نباشد.
+const NOW = Date.parse('2026-12-19T02:00:47Z');
+Date.now = () => NOW;
+const t0 = NOW - 120_000;
 
 test('createSwitch: رازها رمز می‌شوند و در پاسخ عمومی نمی‌آیند', () => {
   created = store.createSwitch(input());
@@ -200,8 +203,10 @@ test('updateSwitch: چرخش کلید و تغییر نام', () => {
 
 test('pruneSwitchMetrics: سطل مرزی نیمه‌کاره تجمیع نمی‌شود', () => {
   const HOUR = 3_600_000;
+  // متریک‌های آزمون‌های قبلی ممکن است در سطل مرزی بیفتند؛ فقط دادهٔ این آزمون را می‌سنجیم.
+  db.prepare('DELETE FROM switch_port_metrics').run();
   // مرز prune با rawHours=1 برابر است با ابتدای ساعتی که «یک ساعت پیش» در آن است.
-  const cutoffHour = Math.floor((Date.now() - HOUR) / HOUR) * HOUR;
+  const cutoffHour = Math.floor((NOW - HOUR) / HOUR) * HOUR;
   const base = cutoffHour - 2 * HOUR; // دو سطل کامل پیش از مرز
   const insert = db.prepare(
     `INSERT OR REPLACE INTO switch_port_metrics
@@ -220,7 +225,7 @@ test('pruneSwitchMetrics: سطل مرزی نیمه‌کاره تجمیع نمی�
     insert.run(sid, 1, cutoffHour + m * 60_000, 9999, 9999, 9, 0, 0, 0, 0);
   }
 
-  const result = store.pruneSwitchMetrics({ rawHours: 1, hourlyDays: 30, eventDays: 90, pollDays: 30 });
+  const result = store.pruneSwitchMetrics({ rawHours: 1, hourlyDays: 30, eventDays: 90, pollDays: 30, now: NOW });
   assert.equal(result.buckets, 2, 'فقط دو سطل کامل باید بررسی شوند');
   assert.equal(result.rolled, 2);
 
@@ -248,9 +253,53 @@ test('pruneSwitchMetrics: اجرای دوباره samples را دو برابر �
       .prepare('SELECT samples FROM switch_port_hourly WHERE switch_id = ? AND if_index = 1 ORDER BY hour_ts LIMIT 1')
       .get(sid);
   const before = pick();
-  store.pruneSwitchMetrics({ rawHours: 1, hourlyDays: 30, eventDays: 90, pollDays: 30 });
-  store.pruneSwitchMetrics({ rawHours: 1, hourlyDays: 30, eventDays: 90, pollDays: 30 });
+  store.pruneSwitchMetrics({ rawHours: 1, hourlyDays: 30, eventDays: 90, pollDays: 30, now: NOW });
+  store.pruneSwitchMetrics({ rawHours: 1, hourlyDays: 30, eventDays: 90, pollDays: 30, now: NOW });
   assert.deepEqual(pick(), before, 'اجرای بی‌داده نباید شمارش را زیاد کند');
+});
+
+test('pruneSwitchMetrics: مرز ساعت در دقیقهٔ ۰۰، ۳۰ و لحظهٔ گذر از ساعت درست است', () => {
+  const HOUR = 3_600_000;
+  const insert = db.prepare(
+    `INSERT OR REPLACE INTO switch_port_metrics
+       (switch_id, if_index, ts, rx_bps, tx_bps, util_pct, rx_delta_bytes, tx_delta_bytes, errors, discards)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`
+  );
+  // مرزها: دقیقهٔ ۰۰ ساعت، دقیقهٔ ۳۰، یک میلی‌ثانیه قبل و بعد از مرز ساعت
+  const cases = [
+    { now: Date.parse('2026-12-19T03:00:00.000Z'), label: 'دقیقهٔ ۰۰' },
+    { now: Date.parse('2026-12-19T03:30:00.000Z'), label: 'دقیقهٔ ۳۰' },
+    { now: Date.parse('2026-12-19T04:00:00.000Z') - 1, label: 'قبل از مرز' },
+    { now: Date.parse('2026-12-19T04:00:00.000Z') + 1, label: 'بعد از مرز' },
+  ];
+  for (let index = 0; index < cases.length; index += 1) {
+    const { now, label } = cases[index];
+    // فقط ردیف‌های همین سناریو در جدول باشند تا شمارش سطل‌ها مستقل از آزمون‌های قبل باشد.
+    db.prepare('DELETE FROM switch_port_metrics').run();
+    const sw = store.createSwitch(input({ name: `BOUND-${index}`, host: `10.10.10.${index + 1}` }));
+    const cutoffHour = Math.floor((now - HOUR) / HOUR) * HOUR;
+    const base = cutoffHour - 2 * HOUR;
+    for (let h = 0; h < 2; h += 1) {
+      for (let m = 0; m < 60; m += 1) {
+        insert.run(sw.id, 1, base + h * HOUR + m * 60_000, 1000, 500, 1, 0, 0, 0, 0);
+      }
+    }
+    for (let m = 0; m < 30; m += 1) {
+      insert.run(sw.id, 1, cutoffHour + m * 60_000, 9999, 9999, 9, 0, 0, 0, 0);
+    }
+    const result = store.pruneSwitchMetrics({ rawHours: 1, hourlyDays: 30, eventDays: 90, pollDays: 30, now });
+    assert.equal(result.buckets, 2, label);
+    assert.equal(result.rolled, 2, label);
+    const hourly = db
+      .prepare('SELECT hour_ts FROM switch_port_hourly WHERE switch_id = ? AND if_index = 1 ORDER BY hour_ts')
+      .all(sw.id);
+    assert.deepEqual(hourly.map((r) => r.hour_ts), [base, base + HOUR], label);
+    const leftover = db
+      .prepare('SELECT COUNT(*) AS c FROM switch_port_metrics WHERE switch_id = ? AND if_index = 1 AND ts >= ? AND ts < ?')
+      .get(sw.id, cutoffHour, cutoffHour + HOUR);
+    assert.equal(leftover.c, 30, label);
+    store.deleteSwitch(sw.id);
+  }
 });
 
 test('deleteSwitch: پورت‌ها و متریک‌ها cascade حذف می‌شوند', () => {

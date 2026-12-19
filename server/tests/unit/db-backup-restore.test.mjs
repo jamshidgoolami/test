@@ -32,12 +32,12 @@ const counts = () => ({
 seedIfEmpty();
 const deviceId = addDevice(db, { name: 'backup-device', ip: '10.77.0.1', status: 'online' });
 
-test('backup is WAL-consistent and passes full verification', () => {
+test('backup is WAL-consistent and passes full verification', async () => {
   // نوشتن درست پیش از پشتیبان‌گیری: باید در عکس لحظه‌ای دیده شود
   const justBefore = addDevice(db, { name: 'written-just-before-backup', ip: '10.77.0.2', status: 'online' });
   const walBytesBefore = fs.existsSync(`${DB_PATH}-wal`) ? fs.statSync(`${DB_PATH}-wal`).size : 0;
 
-  const { dir: backupDir, manifest } = createBackup({ reason: 'test' });
+  const { dir: backupDir, manifest } = await createBackup({ reason: 'test' });
 
   assert.equal(manifest.db.integrity, 'ok');
   assert.equal(manifest.db.counts.devices, counts().devices);
@@ -55,9 +55,9 @@ test('backup is WAL-consistent and passes full verification', () => {
   assert.ok(walBytesAfter <= Math.max(walBytesBefore, 32768), `WAL پس از پشتیبان‌گیری کوچک شود (${walBytesBefore} → ${walBytesAfter})`);
 });
 
-test('restore brings back the exact backed-up state', () => {
+test('restore brings back the exact backed-up state', async () => {
   const before = counts();
-  const backup = createBackup({ reason: 'restore-test' });
+  const backup = await createBackup({ reason: 'restore-test' });
 
   // تغییرات مخرب بعد از پشتیبان‌گیری
   db.prepare('DELETE FROM devices WHERE id = ?').run(deviceId);
@@ -66,7 +66,7 @@ test('restore brings back the exact backed-up state', () => {
   const changedCounts = counts();
   assert.notDeepEqual(changedCounts, before);
 
-  const result = restoreBackup(backup.dir, { force: true });
+  const result = await restoreBackup(backup.dir, { force: true });
   assert.equal(result.restored, true);
   assert.ok(result.safetyCopy && fs.existsSync(result.safetyCopy), 'نسخهٔ ایمنی پیش از بازیابی ساخته شود');
 
@@ -77,8 +77,8 @@ test('restore brings back the exact backed-up state', () => {
   assert.equal(health.ok, true, health.errors.join(', '));
 });
 
-test('a corrupted backup is rejected before restore and current data stays intact', () => {
-  const backup = createBackup({ reason: 'corruption-test' });
+test('a corrupted backup is rejected before restore and current data stays intact', async () => {
+  const backup = await createBackup({ reason: 'corruption-test' });
   const backupDb = path.join(backup.dir, 'netwatch.db');
   // دست‌کاری یک بایت از فایل پشتیبان (نه بخش اول که هدر است)
   const size = fs.statSync(backupDb).size;
@@ -91,25 +91,25 @@ test('a corrupted backup is rejected before restore and current data stays intac
   assert.ok(verification.errors.some((e) => /checksum|مالفورم|سالم|integrity/i.test(e)), verification.errors.join(' | '));
 
   const before = counts();
-  assert.throws(() => restoreBackup(backup.dir, { force: true }), (e) => e.code === 'DB_BACKUP_INVALID');
+  await assert.rejects(() => restoreBackup(backup.dir, { force: true }), (e) => e.code === 'DB_BACKUP_INVALID');
   assert.deepEqual(counts(), before, 'بازیابی نامعتبر نباید دادهٔ فعلی را تغییر دهد');
 });
 
-test('dry-run validates without touching the database', () => {
-  const backup = createBackup({ reason: 'dry-run' });
+test('dry-run validates without touching the database', async () => {
+  const backup = await createBackup({ reason: 'dry-run' });
   const before = counts();
-  const result = restoreBackup(backup.dir, { dryRun: true });
+  const result = await restoreBackup(backup.dir, { dryRun: true });
   assert.equal(result.restored, false);
   assert.deepEqual(counts(), before);
 });
 
-test('MBTiles files are backed up and restored in the same set', () => {
+test('MBTiles files are backed up and restored in the same set', async () => {
   const tileName = 'test-layer.mbtiles';
   const tilePath = path.join(MBTILES_DIR, tileName);
   const payload = Buffer.concat([Buffer.from('SQLite format 3\0'), crypto.randomBytes(2048)]);
   fs.writeFileSync(tilePath, payload);
 
-  const backup = createBackup({ reason: 'mbtiles' });
+  const backup = await createBackup({ reason: 'mbtiles' });
   const tileEntry = backup.manifest.mbtiles.find((m) => m.name === tileName);
   assert.ok(tileEntry, 'فایل MBTiles باید در مانیفست باشد');
   assert.equal(tileEntry.sha256, crypto.createHash('sha256').update(payload).digest('hex'));
@@ -118,20 +118,20 @@ test('MBTiles files are backed up and restored in the same set', () => {
   fs.unlinkSync(tilePath);
   const verification = verifyBackup(backup.dir);
   assert.equal(verification.ok, true, verification.errors.join(', '));
-  const result = restoreBackup(backup.dir, { force: true });
+  const result = await restoreBackup(backup.dir, { force: true });
   assert.ok(result.mbtiles.includes(tileName));
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(tilePath)).digest('hex'), tileEntry.sha256);
   fs.unlinkSync(tilePath);
 });
 
-test('attachments and the credential key are backed up with checksums and restored', () => {
+test('attachments and the credential key are backed up with checksums and restored', async () => {
   // کلید ۳۲ بایتی فایلی (نه env) تا مسیر Disaster Recovery واقعی آزموده شود.
   fs.writeFileSync(CREDENTIAL_KEY_FILE, `${crypto.randomBytes(32).toString('base64')}\n`, { mode: 0o600 });
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   const written = writeAttachmentFile(png, ALLOWED_TYPES.png);
   const attachmentPath = path.join(ATTACHMENTS_DIR, written.storedName);
 
-  const backup = createBackup({ reason: 'attachments-key' });
+  const backup = await createBackup({ reason: 'attachments-key' });
   assert.equal(backup.manifest.attachments.length, 1);
   assert.equal(backup.manifest.credentialsKey.source, 'file');
   assert.ok(backup.manifest.credentialsKey.sha256);
@@ -143,7 +143,7 @@ test('attachments and the credential key are backed up with checksums and restor
 
   fs.unlinkSync(attachmentPath);
   fs.unlinkSync(CREDENTIAL_KEY_FILE);
-  const result = restoreBackup(backup.dir, { force: true });
+  const result = await restoreBackup(backup.dir, { force: true });
   assert.ok(result.attachments.includes(written.storedName));
   assert.equal(result.credentialsKey, 'file');
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(attachmentPath)).digest('hex'), backup.manifest.attachments[0].sha256);
@@ -152,16 +152,16 @@ test('attachments and the credential key are backed up with checksums and restor
   fs.unlinkSync(CREDENTIAL_KEY_FILE);
 });
 
-test('a backup missing an attachment or key is rejected as incomplete', () => {
+test('a backup missing an attachment or key is rejected as incomplete', async () => {
   fs.writeFileSync(CREDENTIAL_KEY_FILE, `${crypto.randomBytes(32).toString('base64')}\n`, { mode: 0o600 });
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   const written = writeAttachmentFile(png, ALLOWED_TYPES.png);
-  const backup = createBackup({ reason: 'incomplete' });
+  const backup = await createBackup({ reason: 'incomplete' });
   fs.unlinkSync(path.join(backup.dir, 'attachments', written.storedName));
   const report = verifyBackup(backup.dir);
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((e) => /پیوست/.test(e)), report.errors.join(' | '));
-  assert.throws(() => restoreBackup(backup.dir, { force: true }), (e) => e.code === 'DB_BACKUP_INVALID');
+  await assert.rejects(() => restoreBackup(backup.dir, { force: true }), (e) => e.code === 'DB_BACKUP_INVALID');
   fs.unlinkSync(path.join(ATTACHMENTS_DIR, written.storedName));
   fs.unlinkSync(CREDENTIAL_KEY_FILE);
 });

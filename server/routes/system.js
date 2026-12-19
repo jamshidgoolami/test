@@ -162,9 +162,9 @@ router.get('/backups', (_req, res) => {
   });
 });
 
-router.post('/backups', requireAdmin, (req, res) => {
+router.post('/backups', requireAdmin, async (req, res) => {
   try {
-    const result = createBackup({
+    const result = await createBackup({
       includeMbtiles: req.body?.includeMbtiles !== false,
       keep: req.body?.keep,
       reason: `api:${req.user?.username || 'unknown'}`,
@@ -196,14 +196,14 @@ router.post('/backups/prune', requireAdmin, (req, res) => {
  * بازیابی: فقط نام مجموعه‌های داخل BACKUP_DIR پذیرفته می‌شود (جلوگیری از
  * path traversal). بازیابی عامل توقف و راه‌اندازی دوبارهٔ موتور است.
  */
-router.post('/backups/restore', requireAdmin, (req, res) => {
+router.post('/backups/restore', requireAdmin, async (req, res) => {
   const target = resolveBackupTarget(req.body?.name, null);
   if (target.error) return res.status(target.status).json({ error: target.error });
   const dryRun = req.body?.dryRun === true;
   const wasRunning = engine.getStatus().running;
   const wasLeader = engine.getStatus().leader;
   try {
-    const result = restoreBackup(target.path, {
+    const result = await restoreBackup(target.path, {
       restoreMbtiles: req.body?.restoreMbtiles !== false,
       dryRun,
       force: true,

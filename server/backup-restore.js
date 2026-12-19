@@ -25,7 +25,10 @@ import {
   sha256File,
   fsyncPath,
   copyFileDurable,
+  notesPgDir,
+  notesUploadsDir,
 } from './backup-files.js';
+import { loadNotesModule } from './notes-runtime.js';
 import {
   isRestoreRunning,
   setRestoreRunning,
@@ -163,6 +166,20 @@ function verifyRestoredArtifacts({ verification, restoreMbtiles, restoredKey }) 
       { status: 500 }
     );
   }
+  if (verification.notes?.present) {
+    if (verification.notes.db && !fs.existsSync(path.join(notesPgDir(), 'PG_VERSION'))) {
+      throw new DbError(DB_ERROR_CODES.CORRUPT, 'پایگاه‌دادهٔ نگار پس از بازیابی موجود نیست.', { status: 500 });
+    }
+    for (const upload of verification.notes.uploads || []) {
+      const dest = path.join(notesUploadsDir(), ...String(upload.name).split('/'));
+      if (!fs.existsSync(dest)) {
+        throw new DbError(DB_ERROR_CODES.CORRUPT, `پیوست نگار بازیابی‌شده غایب است: ${upload.name}`, { status: 500 });
+      }
+      if (upload.sha256 && sha256File(dest) !== upload.sha256) {
+        throw new DbError(DB_ERROR_CODES.CORRUPT, `checksum پیوست نگار بازیابی‌شده نامعتبر است: ${upload.name}`, { status: 500 });
+      }
+    }
+  }
 }
 
 /**
@@ -184,7 +201,7 @@ function verifyRestoredArtifacts({ verification, restoreMbtiles, restoredKey }) 
  * @param {string} source
  * @param {{restoreMbtiles?: boolean, force?: boolean, dryRun?: boolean, onBeforeRestore?: Function, onAfterRestore?: Function}} [options]
  */
-function restoreBackup(source, options = {}) {
+async function restoreBackup(source, options = {}) {
   const { restoreMbtiles = true, force = false, dryRun = false, onBeforeRestore, onAfterRestore } = options;
   if (isRestoreRunning()) throw new DbError(DB_ERROR_CODES.BUSY, 'یک بازیابی دیگر در جریان است.', { status: 409 });
   if (String(DB_PATH).startsWith(':')) throw new DbError(DB_ERROR_CODES.BACKUP_INVALID, 'بازیابی روی پایگاه‌دادهٔ درون‌حافظه‌ای پشتیبانی نمی‌شود.', { status: 400 });
@@ -216,6 +233,17 @@ function restoreBackup(source, options = {}) {
   const tilesStageDir = path.join(MBTILES_DIR, `.restore-stage-${process.pid}`);
   const attachmentsStageDir = path.join(DATA_DIR, `.restore-attachments-${process.pid}`);
   const keyStageFile = path.join(DATA_DIR, `.restore-key-${process.pid}`);
+  const notesStageRoot = path.join(DATA_DIR, `.restore-notes-${process.pid}`);
+  const notesStageUploads = path.join(notesStageRoot, 'uploads');
+  const notesStageTar = path.join(notesStageRoot, 'notes-pg.tar');
+  const notesPgSafety = `${notesPgDir()}.pre-restore-${startedAt}`;
+  const notesUploadsSafety = `${notesUploadsDir()}.pre-restore-${startedAt}`;
+  const notesUploadsNew = `${notesUploadsDir()}.restore-new-${process.pid}`;
+  let notesRelease = null;
+  let notesDbInstalled = false;
+  let notesUploadsInstalled = false;
+  let notesDbSafetyMoved = false;
+  let notesUploadsSafetyMoved = false;
   let closed = false;
   let installed = false;
   let dbInstallStarted = false;
@@ -324,6 +352,38 @@ function restoreBackup(source, options = {}) {
       stagedKey = keyStageFile;
     }
 
+    // ۳-ج) دادهٔ نگار (پشتیبان‌های قدیمی بخش notes ندارند و دست‌نخورده می‌مانند)
+    let stagedNotes = null;
+    if (verification.notes?.present) {
+      ensureDir(notesStageRoot);
+      let dbBuffer = null;
+      if (verification.notes.db) {
+        copyFileDurable(verification.notes.db.file, notesStageTar);
+        const sha = sha256File(notesStageTar);
+        if (verification.notes.db.sha256 && sha !== verification.notes.db.sha256) {
+          throw new DbError(DB_ERROR_CODES.BACKUP_INVALID, 'checksum پایگاه‌دادهٔ نگار در کپی موقت نامعتبر است.', { status: 400 });
+        }
+        dbBuffer = fs.readFileSync(notesStageTar);
+      }
+      ensureDir(notesStageUploads);
+      for (const upload of verification.notes.uploads || []) {
+        const relParts = String(upload.name).split('/').filter(Boolean);
+        const tmp = path.join(notesStageUploads, ...relParts);
+        ensureDir(path.dirname(tmp));
+        copyFileDurable(upload.path, tmp);
+        const sha = sha256File(tmp);
+        if (upload.sha256 && sha !== upload.sha256) {
+          throw new DbError(DB_ERROR_CODES.BACKUP_INVALID, `checksum پیوست نگار در کپی موقت نامعتبر است: ${upload.name}`, {
+            status: 400,
+          });
+        }
+      }
+      stagedNotes = {
+        dbBuffer,
+        hasUploads: Array.isArray(verification.manifest?.notes?.uploads) || (verification.notes.uploads || []).length > 0,
+      };
+    }
+
     // ۴) جای‌گذاری اتمیک: ابتدا اتصال بسته و WAL/SHM پاک می‌شود تا WAL قدیمی
     //    هرگز روی فایل جدید بازپخش نشود؛ سپس rename موقت → اصلی.
     dbInstallStarted = true;
@@ -413,6 +473,53 @@ function restoreBackup(source, options = {}) {
       restoredKey = true;
     }
 
+    // ۷-ب) نصب دادهٔ نگار: درخواست‌های جدید تا پایان کار منتظر می‌مانند،
+    // درخواست‌های در جریان تمام می‌شوند، سپس PGlite بسته و با snapshot
+    // پشتیبان جایگزین و اتصال/cache ها دوباره باز و بی‌اعتبار می‌شوند.
+    let restoredNotes = { present: false, db: false, uploads: 0 };
+    if (stagedNotes) {
+      const requestContext = await loadNotesModule('lib/request-context.ts');
+      notesRelease = requestContext.beginNotesMaintenance();
+      try {
+        await requestContext.waitForActiveNotesRequests();
+        const maintenance = await loadNotesModule('lib/maintenance.ts');
+        if (stagedNotes.dbBuffer) {
+          await maintenance.stopNotesForRestore();
+          notesDbInstalled = true;
+          if (fs.existsSync(notesPgDir())) {
+            fs.renameSync(notesPgDir(), notesPgSafety);
+            notesDbSafetyMoved = true;
+          }
+          await maintenance.startNotesAfterRestore(stagedNotes.dbBuffer);
+        }
+        if (stagedNotes.hasUploads) {
+          const uploadsDir = notesUploadsDir();
+          ensureDir(path.dirname(uploadsDir));
+          ensureDir(notesUploadsNew);
+          fs.cpSync(notesStageUploads, notesUploadsNew, { recursive: true });
+          try {
+            fs.chmodSync(notesUploadsNew, 0o700);
+          } catch {
+            /* بی‌اثر */
+          }
+          if (fs.existsSync(uploadsDir)) {
+            fs.renameSync(uploadsDir, notesUploadsSafety);
+            notesUploadsSafetyMoved = true;
+          }
+          fs.renameSync(notesUploadsNew, uploadsDir);
+          notesUploadsInstalled = true;
+        }
+        restoredNotes = {
+          present: true,
+          db: Boolean(stagedNotes.dbBuffer),
+          uploads: (verification.notes.uploads || []).length,
+        };
+      } finally {
+        notesRelease?.();
+        notesRelease = null;
+      }
+    }
+
     verifyRestoredArtifacts({ verification, restoreMbtiles, restoredKey });
 
     const summary = {
@@ -422,6 +529,7 @@ function restoreBackup(source, options = {}) {
       counts: postCounts,
       mbtiles: restoredTiles,
       attachments: restoredAttachments,
+      notes: restoredNotes,
       credentialsKey: restoredKey ? 'file' : verification.credentialsKey?.source || 'none',
       durationMs: Date.now() - startedAt,
       health: { ok: health.ok, mode: health.mode, foreignKeyViolations: health.foreignKeyViolations },
@@ -435,6 +543,7 @@ function restoreBackup(source, options = {}) {
       counts: postCounts,
       mbtiles: restoredTiles,
       attachments: restoredAttachments,
+      notes: restoredNotes,
       credentialsKey: restoredKey ? 'file' : verification.credentialsKey?.source || 'none',
       durationMs: summary.durationMs,
       error: '',
@@ -444,6 +553,13 @@ function restoreBackup(source, options = {}) {
       fileOperations: [],
     });
     cleanupRestoreJournal(journalDir, DATA_DIR);
+    for (const leftover of [notesPgSafety, notesUploadsSafety, notesStageRoot, notesUploadsNew]) {
+      try {
+        fs.rmSync(leftover, { recursive: true, force: true });
+      } catch {
+        /* بی‌اثر */
+      }
+    }
     log('info', `بازیابی از پشتیبان انجام شد: ${path.basename(verification.dbFile)} (${summary.durationMs}ms).`);
     logEvent('info', 'restore_completed', summary);
     onAfterRestore?.(summary);
@@ -465,6 +581,25 @@ function restoreBackup(source, options = {}) {
       }
       db.reopen();
       closed = false;
+      if (notesDbInstalled || notesUploadsInstalled) {
+        const maintenance = await loadNotesModule('lib/maintenance.ts');
+        if (notesDbInstalled) await maintenance.stopNotesForRestore();
+        if (notesUploadsInstalled) {
+          fs.rmSync(notesUploadsDir(), { recursive: true, force: true });
+          if (notesUploadsSafetyMoved && fs.existsSync(notesUploadsSafety)) {
+            fs.renameSync(notesUploadsSafety, notesUploadsDir());
+          }
+          notesUploadsInstalled = false;
+        }
+        if (notesDbInstalled) {
+          fs.rmSync(notesPgDir(), { recursive: true, force: true });
+          if (notesDbSafetyMoved && fs.existsSync(notesPgSafety)) {
+            fs.renameSync(notesPgSafety, notesPgDir());
+          }
+          await maintenance.startNotesAfterRestore();
+          notesDbInstalled = false;
+        }
+      }
     } catch (recoveryError) {
       rollbackError = recoveryError;
       logEvent('error', 'restore_rollback_failed', { message: recoveryError?.message });
@@ -497,8 +632,16 @@ function restoreBackup(source, options = {}) {
     onAfterRestore?.(null);
     throw err;
   } finally {
+    notesRelease?.();
     setRestoreRunning(false);
     cleanupRestoreTempFiles([MBTILES_DIR, ATTACHMENTS_DIR, path.dirname(CREDENTIAL_KEY_FILE)]);
+    for (const dir of [notesStageRoot, notesUploadsNew]) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        /* بی‌اثر */
+      }
+    }
     for (const file of [stageFile]) {
       try {
         fs.rmSync(file, { force: true });

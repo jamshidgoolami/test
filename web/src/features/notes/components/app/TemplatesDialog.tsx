@@ -8,7 +8,6 @@ import { ConfirmDialog } from '@/features/notes/components/ui/ConfirmDialog';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useNoteActions } from '@/features/notes/hooks/use-note-actions';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
-import { markdownToImportPayload } from '@/features/notes/lib/import-client';
 import { cn } from '@/features/notes/lib/utils';
 import { toast } from '@/features/notes/stores/toast-store';
 import type { NoteTemplateDTO } from '@/features/notes/lib/types';
@@ -79,6 +78,7 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
           isDailyDefault: draft.isDailyDefault,
         };
         if (draft.markdown !== (templates.find((item) => item.id === draft.id)?.contentMarkdown ?? '')) {
+          const { markdownToImportPayload } = await import('@/features/notes/lib/import-client');
           const payload = markdownToImportPayload(draft.markdown);
           body.contentJson = payload.contentJson;
           body.contentHtml = payload.contentHtml;
@@ -89,6 +89,7 @@ export function TemplatesDialog({ open, onOpenChange }: TemplatesDialogProps) {
         });
         saved = result.template;
       } else {
+        const { markdownToImportPayload } = await import('@/features/notes/lib/import-client');
         const payload = markdownToImportPayload(draft.markdown);
         const result = await apiFetch<{ template: NoteTemplateDTO }>('/api/negar/templates', {
           method: 'POST',

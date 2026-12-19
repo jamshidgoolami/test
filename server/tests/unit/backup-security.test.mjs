@@ -22,8 +22,8 @@ after(() => cleanupDir(dir));
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-test('manifest names cannot read files outside the backup directory', () => {
-  const backup = createBackup({ reason: 'traversal-test' });
+test('manifest names cannot read files outside the backup directory', async () => {
+  const backup = await createBackup({ reason: 'traversal-test' });
   const outside = path.join(dir, 'outside.bin');
   fs.writeFileSync(outside, 'attacker-controlled');
   const digest = sha256(outside);
@@ -42,6 +42,6 @@ test('manifest names cannot read files outside the backup directory', () => {
   assert.equal(report.credentialsKey.file, null, 'کلید بیرون از پوشه نباید پذیرفته شود');
   assert.ok(report.errors.some((e) => e.includes('غایب است')));
 
-  assert.throws(() => restoreBackup(backup.dir, { force: true }), (e) => e.code === 'DB_BACKUP_INVALID');
+  await assert.rejects(() => restoreBackup(backup.dir, { force: true }), (e) => e.code === 'DB_BACKUP_INVALID');
   assert.equal(fs.readFileSync(outside, 'utf8'), 'attacker-controlled');
 });

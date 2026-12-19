@@ -55,7 +55,7 @@ const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
 const status = git(['status', '--porcelain']);
 const dirty = Boolean(status);
 
-const backup = createBackup({ includeMbtiles: true, keep: 20, reason: 'pre-release' });
+const backup = await createBackup({ includeMbtiles: true, keep: 20, reason: 'pre-release' });
 const verification = verifyBackup(backup.dir);
 if (!verification.ok) {
   console.error(JSON.stringify({ ok: false, step: 'verify-backup', errors: verification.errors }, null, 2));

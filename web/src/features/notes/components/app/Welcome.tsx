@@ -16,6 +16,7 @@ import {
 import { Button } from '@/features/notes/components/ui/Button';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useNoteActions } from '@/features/notes/hooks/use-note-actions';
+import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
 import { formatDateTime, localToday } from '@/features/notes/lib/calendar';
 import { toast } from '@/features/notes/stores/toast-store';
@@ -31,6 +32,7 @@ interface WelcomeProps {
 export function Welcome({ onOpenDialog }: WelcomeProps) {
   const { t, locale, calendar, isRtl } = useI18n();
   const { createNote, openDaily } = useNoteActions();
+  const canWrite = useCanWriteNotes();
   const notes = useWorkspaceStore((state) => state.snapshot?.notes ?? []);
   const openNote = useUiStore((state) => state.openNote);
   const [busy, setBusy] = useState<'note' | 'daily' | string | null>(null);
@@ -102,14 +104,18 @@ export function Welcome({ onOpenDialog }: WelcomeProps) {
           <p className="mx-auto mt-2 max-w-md text-[13.5px] leading-7 text-muted">{t('welcomeBody')}</p>
 
           <div className="mt-7 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:items-center">
-            <Button variant="primary" size="md" className="px-5" onClick={() => void startNote()} loading={busy === 'note'}>
-              {busy === 'note' ? null : <FilePlus2 className="h-4 w-4" aria-hidden />}
-              {t('welcomeCreateNote')}
-            </Button>
-            <Button variant="secondary" size="md" onClick={() => void startDaily()} loading={busy === 'daily'}>
-              {busy === 'daily' ? null : <CalendarDays className="h-4 w-4 text-primary" aria-hidden />}
-              {t('welcomeOpenDaily')}
-            </Button>
+            {canWrite ? (
+              <>
+                <Button variant="primary" size="md" className="px-5" onClick={() => void startNote()} loading={busy === 'note'}>
+                  {busy === 'note' ? null : <FilePlus2 className="h-4 w-4" aria-hidden />}
+                  {t('welcomeCreateNote')}
+                </Button>
+                <Button variant="secondary" size="md" onClick={() => void startDaily()} loading={busy === 'daily'}>
+                  {busy === 'daily' ? null : <CalendarDays className="h-4 w-4 text-primary" aria-hidden />}
+                  {t('welcomeOpenDaily')}
+                </Button>
+              </>
+            ) : null}
             <Button variant="ghost" size="md" onClick={() => onOpenDialog('search')}>
               <Search className="h-4 w-4 text-primary" aria-hidden />
               {t('welcomeQuickSearch')}
@@ -164,14 +170,16 @@ export function Welcome({ onOpenDialog }: WelcomeProps) {
                 </span>
                 <h2 className="text-[13px] font-bold text-ink">{t('welcomeTemplates')}</h2>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenDialog('templates')}
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-primary transition-colors hover:bg-primary-soft"
-              >
-                {t('welcomeManageTemplates')}
-                <Arrow className="h-3 w-3" aria-hidden />
-              </button>
+              {canWrite ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenDialog('templates')}
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-primary transition-colors hover:bg-primary-soft"
+                >
+                  {t('welcomeManageTemplates')}
+                  <Arrow className="h-3 w-3" aria-hidden />
+                </button>
+              ) : null}
             </div>
             {templates.length === 0 ? (
               <p className="px-2.5 py-6 text-center text-[12.5px] leading-6 text-muted">{t('templateEmptyTitle')}</p>
@@ -179,17 +187,18 @@ export function Welcome({ onOpenDialog }: WelcomeProps) {
               <ul className="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2">
                 {templates.map((template) => (
                   <li key={template.id}>
-                    <button
-                      type="button"
-                      disabled={busy !== null}
-                      onClick={() => void startFromTemplate(template.id)}
-                      className="ds-card-interactive h-full w-full rounded-xl border border-line bg-surface-2/40 p-3 text-start disabled:opacity-50"
+                    <div
+                      aria-disabled={!canWrite}
+                      onClick={() => { if (canWrite) void startFromTemplate(template.id); }}
+                      role={canWrite ? 'button' : undefined}
+                      tabIndex={canWrite ? 0 : undefined}
+                      className={`ds-card-interactive h-full w-full rounded-xl border border-line bg-surface-2/40 p-3 text-start ${canWrite ? '' : 'cursor-default opacity-80'}`}
                     >
                       <span className="block truncate text-[12.5px] font-semibold text-ink">{template.name}</span>
                       <span className="mt-1 line-clamp-2 block text-[11.5px] leading-5 text-muted">
                         {template.description || t('templateDefaultName')}
                       </span>
-                    </button>
+                    </div>
                   </li>
                 ))}
               </ul>

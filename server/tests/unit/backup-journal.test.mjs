@@ -39,7 +39,7 @@ db.prepare(
    VALUES (?,?,?,?,?,?,?,?)`
 ).run(sourceDeviceId, ATTACH_SHARED, ATTACH_SHARED, 'image/png', PNG.length, 'image', 'test', Date.now());
 
-const backup = createBackup({ reason: 'journal-tests' });
+const backup = await createBackup({ reason: 'journal-tests' });
 const preload = path.join(ROOT, 'server/tests/fixtures/crash-after-renames.mjs');
 const rollbackPreload = path.join(ROOT, 'server/tests/fixtures/crash-during-rollback.mjs');
 
@@ -116,7 +116,7 @@ test('an injected install failure rolls back every changed file and the database
            return original.call(this, from, to);
          };
          try {
-           restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });
+           await restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });
            process.stdout.write('NO_ERROR\\n');
          } catch (e) {
            process.stdout.write('FAILED:' + e.message + '\\n');
@@ -153,7 +153,7 @@ function crashRestore(target, afterRenames) {
       preload,
       '--input-type=module',
       '-e',
-      "const { restoreBackup } = await import('./server/backup.js'); restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });",
+      "const { restoreBackup } = await import('./server/backup.js'); await restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });",
     ],
     {
       cwd: ROOT,
@@ -225,7 +225,7 @@ test('a successful restore keeps database attachment references consistent with 
       [
         '--input-type=module',
         '-e',
-        "const { restoreBackup } = await import('./server/backup.js'); restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });",
+        "const { restoreBackup } = await import('./server/backup.js'); await restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });",
       ],
       {
         cwd: ROOT,
@@ -271,7 +271,7 @@ test('SIGKILL during rollback is completed by Journal recovery on next startup',
         rollbackPreload,
         '--input-type=module',
         '-e',
-        "const { restoreBackup } = await import('./server/backup.js'); restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });",
+        "const { restoreBackup } = await import('./server/backup.js'); await restoreBackup(process.env.NETWATCH_BACKUP_SOURCE, { force: true });",
       ],
       {
         cwd: ROOT,

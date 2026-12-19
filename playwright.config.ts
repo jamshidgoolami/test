@@ -22,6 +22,7 @@ export default defineConfig({
     timezoneId: 'Asia/Tehran',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
     ...devices['Desktop Chrome'],
   },
   webServer: {
