@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import '@fontsource-variable/vazirmatn';
 import '@fontsource-variable/inter';
@@ -8,6 +8,7 @@ import { AppShell } from '@/features/notes/components/app/AppShell';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
 import { useWorkspaceStore } from '@/features/notes/stores/workspace-store';
 import type { WorkspaceSnapshotDTO } from '@/features/notes/lib/types';
+import { useDisplay } from '@/lib/display';
 
 /**
  * ماژول یادداشت‌ها (نگار) داخل مرکز پایش شبکه.
@@ -18,6 +19,31 @@ export default function Notes() {
   const [data, setData] = useState<WorkspaceSnapshotDTO | null>(() => useWorkspaceStore.getState().snapshot);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!data);
+  const embedRef = useRef<HTMLDivElement>(null);
+  const [embedHeight, setEmbedHeight] = useState<number | null>(null);
+  const { density, present } = useDisplay();
+
+  // ارتفاع کادر یادداشت‌ها از ابعاد واقعی پنجره و فاصلهٔ بالای آن محاسبه می‌شود
+  // تا کادر تا پایین صفحه کشیده شود و فضای خالی زیر آن نماند.
+  useEffect(() => {
+    if (!data) return;
+    const measure = () => {
+      const element = embedRef.current;
+      if (!element) return;
+      const main = element.closest('main');
+      const bottomPad = main ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+      const top = element.getBoundingClientRect().top;
+      const next = Math.max(460, Math.floor(window.innerHeight - top - bottomPad - 2));
+      setEmbedHeight((current) => (current === next ? current : next));
+    };
+    measure();
+    const settle = window.setTimeout(measure, 150);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.clearTimeout(settle);
+      window.removeEventListener('resize', measure);
+    };
+  }, [data, density, present]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -60,7 +86,12 @@ export default function Notes() {
   }
 
   return (
-    <div className="notes-embed ngr" dir="auto">
+    <div
+      ref={embedRef}
+      className="notes-embed ngr"
+      dir="auto"
+      style={embedHeight ? { height: embedHeight } : undefined}
+    >
       <AppShell initialData={data} />
     </div>
   );

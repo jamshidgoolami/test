@@ -1511,9 +1511,11 @@
   }
 }
 
-/* Embedded notes workspace inside the main NetWatch layout */
+/* Embedded notes workspace inside the main NetWatch layout.
+   ارتفاع واقعی در Notes.tsx از ابعاد پنجره اندازه‌گیری می‌شود؛ این مقدار فقط
+   پیش از اولین اندازه‌گیری استفاده می‌شود. */
 .notes-embed {
-  height: calc(100dvh - 142px);
+  height: calc(100dvh - 90px);
   min-height: 540px;
   overflow: hidden;
   border-radius: 20px;
@@ -1526,7 +1528,7 @@
 }
 @media (max-width: 767px) {
   .notes-embed {
-    height: calc(100dvh - 196px);
+    height: calc(100dvh - 130px);
     min-height: 460px;
   }
 }

@@ -16,7 +16,6 @@ import {
   Wrench,
   X,
   Command,
-  Radio,
   LayoutTemplate,
   PanelRightClose,
   PanelRightOpen,
@@ -28,7 +27,6 @@ import { useAuth } from '../lib/auth';
 import { faDigits, fmtRelative, fmtTimezone } from '../lib/format';
 import { api } from '../lib/api';
 import { NAV_GROUPS, navItemForPath } from '../lib/navigation';
-import { APP_VERSION } from '../lib/version';
 import StatusPanel from './StatusPanel';
 import { LiveBadge } from './Freshness';
 import CommandPalette from './CommandPalette';
@@ -375,21 +373,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
 
-        <footer className="flex w-full flex-wrap items-center justify-between gap-2 px-3 pb-3 text-[10.5px] text-ink-400 sm:px-4 2xl:px-6">
-          <span className="inline-flex items-center gap-1.5">
-            <Radio size={12} />
-            اجرای کاملاً آفلاین — بدون وابستگی به سرویس‌های ابری
-          </span>
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="num">{fmtTimezone(settings?.timezone_offset_minutes ?? 210)}</span>
-            <span aria-hidden>·</span>
-            <span>{settings?.calendar === 'jalali' ? 'تقویم شمسی' : 'تقویم میلادی'}</span>
-            <span aria-hidden>·</span>
-            <span className="num" dir="ltr">
-              v{APP_VERSION}
-            </span>
-          </span>
-        </footer>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>

@@ -49,7 +49,7 @@ export default function Diagrams() {
   const livePing = useLivePing();
   const canWrite = can('diagrams:write');
   // ارتفاع بوم از اندازه‌گیری واقعی صفحه می‌آید، نه از عدد ثابت ۱۷۰px؛
-  // هدر/فوتر/پدینگ با چگالی و حالت نمایش تغییر می‌کنند.
+  // هدر و پدینگ با چگالی و حالت نمایش تغییر می‌کنند.
   const { density, present } = useDisplay();
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [workspaceHeight, setWorkspaceHeight] = useState<number | null>(null);
@@ -59,11 +59,9 @@ export default function Diagrams() {
       const element = workspaceRef.current;
       if (!element) return;
       const main = element.closest('main');
-      const footer = document.querySelector('footer');
       const bottomPad = main ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
-      const footerHeight = footer?.getBoundingClientRect().height ?? 0;
       const top = element.getBoundingClientRect().top;
-      const next = Math.max(420, Math.floor(window.innerHeight - top - bottomPad - footerHeight - 2));
+      const next = Math.max(420, Math.floor(window.innerHeight - top - bottomPad - 2));
       setWorkspaceHeight((current) => (current === next ? current : next));
     };
     measure();

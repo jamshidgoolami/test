@@ -858,7 +858,7 @@ export default function MapPage() {
 
   /**
    * ارتفاع نقشه = ارتفاع پنجره منهای چیزی که بالای نقشه و زیر آن (هدر، کارت
-   * فیلترها، پدینگ صفحه و فوتر) جا می‌گیرد. با تغییر اندازهٔ پنجره، جمع شدن
+   * فیلترها و پدینگ صفحه) جا می‌گیرد. با تغییر اندازهٔ پنجره، جمع شدن
    * منوی کناری یا تازه‌شدن داده‌ها دوباره اندازه‌گیری می‌شود تا در نمایشگرهای
    * بلند فضای خالی زیر نقشه نماند و کارت فهرست هم‌ارتفاع نقشه بماند.
    */
@@ -868,11 +868,9 @@ export default function MapPage() {
       const row = rowRef.current;
       if (!row) return;
       const main = row.closest('main');
-      const footer = document.querySelector('footer');
       const bottomPad = main ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
-      const footerHeight = footer?.getBoundingClientRect().height ?? 0;
       const top = row.getBoundingClientRect().top;
-      const next = Math.max(460, Math.floor(window.innerHeight - top - bottomPad - footerHeight - 2));
+      const next = Math.max(460, Math.floor(window.innerHeight - top - bottomPad - 2));
       setMapHeight((current) => (Math.abs(current - next) > 1 ? next : current));
     };
     measure();
