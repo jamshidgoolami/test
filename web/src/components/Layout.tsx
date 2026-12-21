@@ -164,37 +164,37 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 right-0 z-[900] shrink-0 border-l border-ink-200/70 bg-surface transition-all duration-300 lg:translate-x-0 ${
+        className={`fixed inset-y-0 right-0 z-[900] shrink-0 border-l border-ink-200/60 bg-surface/95 shadow-[18px_0_50px_-40px_rgb(15_23_42/0.45)] backdrop-blur-xl transition-all duration-300 lg:translate-x-0 ${
           collapsed ? 'w-[264px] lg:w-[76px]' : 'w-[264px]'
         } ${open ? 'translate-x-0 shadow-pop' : 'translate-x-full'}`}
       >
         <div className="flex h-full flex-col">
-          <div className={`flex items-center gap-3 px-5 py-5 ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}>
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-600 text-white shadow-soft">
-              <Activity size={22} />
+          <div className={`flex items-center gap-3 px-4 py-4 ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-gradient-to-br from-brand-500 to-brand-700 text-white ring-1 ring-inset ring-white/15 shadow-[0_8px_20px_-10px_rgb(37_99_235/0.7)]">
+              <Activity size={20} />
             </span>
             <div className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
-              <p className="text-[15px] font-bold text-ink-800 leading-tight">NetWatch</p>
-              <p className="text-[11px] text-ink-400 truncate">{settings?.site_name ?? 'پایش شبکه'}</p>
+              <p className="text-[15px] font-bold leading-tight tracking-tight text-ink-800">NetWatch</p>
+              <p className="truncate text-[11px] text-ink-400">{settings?.site_name ?? 'پایش شبکه'}</p>
             </div>
             <button
               type="button"
-              className="btn-ghost btn-xs ms-auto lg:hidden"
+              className="btn-ghost btn-xs btn-icon ms-auto lg:hidden"
               onClick={() => setOpen(false)}
               aria-label="بستن منو"
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           </div>
 
           <nav
-            className={`flex-1 space-y-3 overflow-y-auto px-3 pb-3 ${collapsed ? 'lg:px-2' : ''}`}
+            className={`flex-1 space-y-4 overflow-y-auto px-3 pb-3 ${collapsed ? 'lg:px-2' : ''}`}
             aria-label="ناوبری اصلی"
           >
             {NAV_GROUPS.map((group) => (
-              <div key={group.id} className="space-y-1">
+              <div key={group.id} className="space-y-0.5">
                 <p
-                  className={`px-3 text-[10.5px] font-semibold uppercase tracking-wide text-ink-400 ${collapsed ? 'lg:hidden' : ''}`}
+                  className={`mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400/90 ${collapsed ? 'lg:hidden' : ''}`}
                 >
                   {group.label}
                 </p>
@@ -210,7 +210,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                         `nav-item ${isActive ? 'nav-item-active' : ''} ${collapsed ? 'lg:relative lg:justify-center lg:gap-0 lg:px-0' : ''}`
                       }
                     >
-                      <Icon size={18} className="shrink-0" />
+                      <Icon size={17} className="shrink-0" />
                       <span className={`flex-1 ${collapsed ? 'lg:hidden' : ''}`}>{item.label}</span>
                       {item.to === '/alerts' && alertsApi.active > 0 ? (
                         <span
@@ -242,14 +242,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <div
         className={`nw-shell flex min-h-dvh flex-1 flex-col transition-[margin] duration-300 ${collapsed ? 'lg:mr-[76px]' : 'lg:mr-[264px]'}`}
       >
-        <header className="sticky top-0 z-[800] border-b border-ink-200/70 bg-surface">
-          <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 sm:flex-nowrap sm:gap-2 sm:px-4 sm:py-1.5">
-            <button type="button" className="btn-ghost btn-xs lg:hidden" onClick={() => setOpen(true)} aria-label="منو">
+        <header className="sticky top-0 z-[800] border-b border-ink-200/60 bg-surface/85 backdrop-blur-xl">
+          <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 sm:flex-nowrap sm:gap-2 sm:px-4">
+            <button type="button" className="btn-ghost btn-xs btn-icon lg:hidden" onClick={() => setOpen(true)} aria-label="منو">
               <Menu size={16} />
             </button>
             <button
               type="button"
-              className="btn-ghost btn-xs hidden lg:inline-flex"
+              className="btn-ghost btn-xs btn-icon hidden lg:inline-flex"
               onClick={() => setCollapsed((v) => !v)}
               title={collapsed ? 'نمایش منوی کامل' : 'جمع کردن منو (فقط آیکون‌ها)'}
               aria-label={collapsed ? 'نمایش منوی کامل' : 'جمع کردن منو'}
@@ -270,13 +270,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="btn-ghost order-last w-full justify-start !rounded-pill !py-1.5 sm:order-none sm:ms-auto sm:w-full sm:max-w-[280px]"
+              className="order-last inline-flex h-9 w-full items-center justify-start gap-2 rounded-full border border-ink-200/70 bg-ink-50/60 px-3.5 text-[12px] text-ink-400 transition-all duration-150 hover:border-brand-200 hover:bg-surface hover:text-ink-600 hover:shadow-soft sm:order-none sm:ms-auto sm:w-full sm:max-w-[300px]"
               aria-label="جست‌وجوی سراسری، Ctrl+K"
               aria-keyshortcuts="Control+K Meta+K"
             >
-              <Search size={14} className="shrink-0 text-ink-400" />
-              <span className="truncate text-[12px] font-normal text-ink-400">جست‌وجوی صفحه، تجهیز یا IP…</span>
-              <kbd className="ms-auto hidden shrink-0 items-center gap-1 rounded-md border border-ink-200 bg-ink-50 px-1.5 py-0.5 text-[10px] text-ink-400 sm:inline-flex">
+              <Search size={15} className="shrink-0 text-ink-400" />
+              <span className="truncate font-normal">جست‌وجوی صفحه، تجهیز یا IP…</span>
+              <kbd className="ms-auto hidden shrink-0 items-center gap-1 rounded-md border border-ink-200/80 bg-surface px-1.5 py-0.5 font-sans text-[10px] text-ink-400 shadow-[0_1px_0_rgb(15_23_42/0.04)] sm:inline-flex">
                 <Command size={10} /> K
               </kbd>
             </button>
@@ -294,7 +294,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                className="btn-ghost btn-xs relative"
+                className="btn-ghost btn-xs btn-icon relative"
                 onClick={() => setNotifOpen((v) => !v)}
                 aria-label="هشدارهای فعال"
                 aria-expanded={notifOpen}
@@ -311,7 +311,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 <div
                   role="dialog"
                   aria-label="هشدارهای فعال"
-                  className="absolute left-0 mt-2 w-[min(20rem,calc(100vw-2rem))] animate-fade-up rounded-card border border-ink-200 bg-surface p-3 shadow-pop"
+                  className="absolute left-0 mt-2 w-[min(20rem,calc(100vw-2rem))] animate-fade-up rounded-2xl border border-ink-200/80 bg-surface p-3.5 shadow-pop"
                 >
                   <div className="mb-2 flex items-center justify-between">
                     <p className="text-xs font-semibold text-ink-700">هشدارهای فعال</p>
@@ -347,16 +347,19 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
             {/* کاربر جاری و خروج — نقش viewer فقط خواندنی است */}
             {user ? (
-              <div className="flex shrink-0 items-center gap-1.5 border-s border-ink-100 ps-2">
+              <div className="flex shrink-0 items-center gap-2 border-s border-ink-200/60 ps-2.5">
+                <span className="hidden h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-[12px] font-bold text-white ring-2 ring-white/70 shadow-[0_6px_14px_-8px_rgb(37_99_235/0.8)] sm:grid">
+                  {(user.displayName || user.username || '?').trim().charAt(0)}
+                </span>
                 <div className="hidden text-right leading-tight sm:block">
-                  <p className="max-w-[110px] truncate text-[11.5px] font-medium text-ink-700">{user.displayName}</p>
+                  <p className="max-w-[110px] truncate text-[11.5px] font-semibold text-ink-700">{user.displayName}</p>
                   <p className="text-[10px] text-ink-400">
                     {user.role === 'admin' ? 'مدیر' : user.role === 'operator' ? 'اپراتور' : 'بیننده'}
                   </p>
                 </div>
                 <button
                   type="button"
-                  className="btn-ghost btn-xs"
+                  className="btn-ghost btn-xs btn-icon"
                   title={`خروج از حساب ${user.username}`}
                   aria-label="خروج"
                   onClick={() => void logout()}

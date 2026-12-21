@@ -48,6 +48,7 @@ export function renderNoteHtml(note: {
         .map((text) => `<li>${escapeHtml(text)}</li>`)
         .join('')}</ol></section>`
     : '';
+  const iconText = note.icon && !note.icon.startsWith('lucide:') ? note.icon : '';
   const lang = note.locale === 'fa' ? 'fa' : 'en';
   const dir = note.locale === 'fa' ? 'rtl' : 'ltr';
   return `<!doctype html>
@@ -78,7 +79,7 @@ export function renderNoteHtml(note: {
 </head>
 <body>
 <article>
-<h1>${note.icon ? `${escapeHtml(note.icon)} ` : ''}${escapeHtml(note.title)}</h1>
+<h1>${iconText ? `${escapeHtml(iconText)} ` : ''}${escapeHtml(note.title)}</h1>
 ${note.contentHtml}
 ${footnotesHtml}
 </article>

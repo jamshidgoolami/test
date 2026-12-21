@@ -20,17 +20,19 @@ export function GroupSidebar({
     { total: 0, online: 0, offline: 0 }
   );
   return (
-    <Card id="device-groups" className={open ? '' : '!w-fit !p-1.5'}>
-      <div className={`flex items-center gap-2 ${open ? '' : 'justify-center'}`}>
+    <Card id="device-groups" className={open ? '!p-4' : '!w-fit !p-1.5'}>
+      <div className={`flex items-center gap-2.5 ${open ? '' : 'justify-center'}`}>
         {open ? (
           <>
-            <Layers size={16} className="text-brand-500" />
-            <h3 className="text-[14px] font-semibold text-ink-800">گروه‌های تجهیزات</h3>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-50 to-brand-100/70 text-brand-600 ring-1 ring-inset ring-brand-200/50">
+              <Layers size={16} />
+            </span>
+            <h3 className="truncate text-[14px] font-semibold tracking-tight text-ink-800">گروه‌های تجهیزات</h3>
           </>
         ) : null}
         <button
           type="button"
-          className={`btn-ghost btn-xs ${open ? 'ms-auto' : ''}`}
+          className={`btn-ghost btn-xs btn-icon ${open ? 'ms-auto' : ''}`}
           onClick={onToggle}
           aria-expanded={open}
           aria-controls="device-group-list"
@@ -40,7 +42,7 @@ export function GroupSidebar({
           {open ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
         </button>
       </div>
-      <div id="device-group-list" hidden={!open} className="mt-3 space-y-1.5">
+      <div id="device-group-list" hidden={!open} className="mt-3.5 space-y-1.5">
         <GroupRow
           name="همه گروه‌ها"
           color="#2563eb"

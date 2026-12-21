@@ -46,7 +46,7 @@ export const noteMetaSchema = z
   .object({
     pinned: z.boolean().optional(),
     favorite: z.boolean().optional(),
-    icon: z.string().max(16).nullable().optional(),
+    icon: z.string().max(64).nullable().optional(),
     coverUrl: z
       .string()
       .max(2048)

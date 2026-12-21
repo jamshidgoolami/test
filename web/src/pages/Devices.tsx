@@ -369,11 +369,11 @@ export default function Devices() {
   return (
     <div className="space-y-3">
       {/* نوار ابزار — یک ردیف فیلتر همیشه‌نمایان، سپس نحوهٔ نمایش و وضعیت */}
-      <Card padded={false} className="relative z-40 p-2.5">
-        <div className="flex flex-col gap-2">
+      <Card padded={false} className="relative z-40 p-3">
+        <div className="flex flex-col gap-2.5">
           {/* ردیف ۱: جست‌وجو و همهٔ فیلترها، همیشه در یک ردیف */}
           <div className="-mb-1 flex items-center gap-2 overflow-x-auto pb-1">
-            <div className="relative w-[210px] shrink-0">
+            <div className="relative w-[230px] shrink-0">
               <Search size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400" />
               <input
                 className="field !rounded-pill pr-9"
@@ -460,31 +460,31 @@ export default function Devices() {
               </button>
             ) : null}
 
-            <span className="ms-auto shrink-0 text-[11px] text-ink-400">
-              <Filter size={12} className="inline" /> {faDigits(data?.total ?? 0)} تجهیز یافت شد
+            <span className="ms-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-400">
+              <Filter size={12} /> {faDigits(data?.total ?? 0)} تجهیز یافت شد
               {updatedAt ? ` · آخرین به‌روزرسانی ${fmtRelative(updatedAt)}` : ''}
               {refreshing ? ' · در حال به‌روزرسانی…' : ''}
             </span>
           </div>
 
           {/* ردیف ۲: نحوهٔ نمایش و حالت وصل/قطع/همه */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-2">
-            <div className="inline-flex items-center rounded-pill border border-ink-200 bg-surface/70 p-0.5">
+          <div className="flex flex-wrap items-center gap-2 border-t border-ink-100/80 pt-2.5">
+            <div className="inline-flex items-center gap-0.5 rounded-pill bg-ink-100/70 p-1 ring-1 ring-inset ring-ink-200/40">
               {STATUS_SEGMENTS.map((s) => (
                 <button
                   key={s.value || 'all'}
                   type="button"
                   onClick={() => setParam('status', s.value)}
-                  className={`rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${
+                  className={`rounded-pill px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
                     query.status === s.value
                       ? s.value === 'online'
-                        ? 'bg-emerald-500 text-white'
+                        ? 'bg-emerald-500 text-white shadow-[0_4px_10px_-5px_rgb(16_185_129/0.8)]'
                         : s.value === 'offline'
-                          ? 'bg-red-500 text-white'
+                          ? 'bg-red-500 text-white shadow-[0_4px_10px_-5px_rgb(239_68_68/0.8)]'
                           : s.value === 'warning'
-                            ? 'bg-sun-500 text-white'
-                            : 'bg-brand-500 text-white'
-                      : 'text-ink-500 hover:text-ink-700'
+                            ? 'bg-sun-500 text-white shadow-[0_4px_10px_-5px_rgb(245_158_11/0.8)]'
+                            : 'bg-surface text-accent shadow-soft'
+                      : 'text-ink-500 hover:text-ink-800'
                   }`}
                 >
                   {s.label}
@@ -494,8 +494,8 @@ export default function Devices() {
                 <button
                   type="button"
                   onClick={() => setParam('status', 'high_latency')}
-                  className={`inline-flex items-center gap-1 rounded-pill px-3 py-1.5 text-[12px] font-medium transition ${
-                    query.status === 'high_latency' ? 'bg-sun-500 text-white' : 'text-warning hover:text-warning'
+                  className={`inline-flex items-center gap-1 rounded-pill px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
+                    query.status === 'high_latency' ? 'bg-sun-500 text-white shadow-[0_4px_10px_-5px_rgb(245_158_11/0.8)]' : 'text-warning hover:bg-sun-50'
                   }`}
                 >
                   <Activity size={12} />
@@ -526,7 +526,7 @@ export default function Devices() {
                 </button>
                 {tagDisplayOpen ? <button type="button" className="fixed inset-0 z-20 cursor-default" aria-label="بستن انتخاب تگ" onClick={() => setTagDisplayOpen(false)} /> : null}
                 {tagDisplayOpen ? (
-                  <div className="absolute left-0 z-30 mt-1 w-64 rounded-soft border border-ink-200 bg-surface p-2 shadow-pop" role="dialog" aria-label="تگ‌های نمایشی روی کارت">
+                  <div className="absolute left-0 z-30 mt-1.5 w-64 animate-fade-up rounded-2xl border border-ink-200/80 bg-surface p-2.5 shadow-pop" role="dialog" aria-label="تگ‌های نمایشی روی کارت">
                     <p className="px-1 pb-1 text-[10.5px] text-ink-400">تگ‌هایی که روی کارت تجهیزات دیده شوند؛ این انتخاب با فیلتر تگ تفاوت دارد.</p>
                     <div className="max-h-56 space-y-0.5 overflow-auto">
                       {(meta?.tags ?? []).length === 0 ? (
@@ -585,15 +585,15 @@ export default function Devices() {
               </div>
 
               {view === 'cards' ? (
-                <div className="inline-flex items-center gap-0.5 rounded-soft border border-ink-200 bg-surface/70 px-1.5 py-1" title="تعداد کارت‌های هر ردیف">
+                <div className="inline-flex items-center gap-0.5 rounded-xl border border-ink-200/70 bg-ink-50/60 px-1.5 py-1" title="تعداد کارت‌های هر ردیف">
                   <Grid2X2 size={13} className="ms-0.5 me-1 text-ink-400" />
                   {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                     <button
                       key={n}
                       type="button"
                       onClick={() => setCols(n)}
-                      className={`num h-6 w-6 rounded-md text-[11px] font-medium transition ${
-                        cols === n ? 'bg-brand-500 text-white' : 'text-ink-500 hover:bg-ink-100'
+                      className={`num h-6 w-6 rounded-lg text-[11px] font-medium transition ${
+                        cols === n ? 'bg-brand-500 text-white shadow-sm' : 'text-ink-500 hover:bg-surface hover:text-ink-800'
                       }`}
                     >
                       {faDigits(n)}
@@ -602,12 +602,15 @@ export default function Devices() {
                 </div>
               ) : null}
 
-              <div className="inline-flex rounded-soft bg-ink-100/70 p-1">
+              <div className="inline-flex rounded-xl bg-ink-100/70 p-1 ring-1 ring-inset ring-ink-200/40">
                 <button
                   type="button"
                   onClick={() => setView('cards')}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium transition ${
-                    view === 'cards' ? 'bg-surface text-accent shadow-soft' : 'text-ink-500'
+                  aria-pressed={view === 'cards'}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
+                    view === 'cards'
+                      ? 'bg-surface text-accent shadow-[0_1px_2px_rgb(15_23_42/0.06),inset_0_0_0_1px_rgb(var(--nw-brand-200)/0.45)]'
+                      : 'text-ink-500 hover:text-ink-800'
                   }`}
                 >
                   <Grid2X2 size={14} />
@@ -616,8 +619,11 @@ export default function Devices() {
                 <button
                   type="button"
                   onClick={() => setView('table')}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium transition ${
-                    view === 'table' ? 'bg-surface text-accent shadow-soft' : 'text-ink-500'
+                  aria-pressed={view === 'table'}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
+                    view === 'table'
+                      ? 'bg-surface text-accent shadow-[0_1px_2px_rgb(15_23_42/0.06),inset_0_0_0_1px_rgb(var(--nw-brand-200)/0.45)]'
+                      : 'text-ink-500 hover:text-ink-800'
                   }`}
                 >
                   <List size={14} />
@@ -651,7 +657,7 @@ export default function Devices() {
                   ) : null}
                   {columnsOpen ? (
                     <div
-                      className="absolute left-0 z-30 mt-1 w-60 rounded-soft border border-ink-200 bg-surface p-2 shadow-pop"
+                      className="absolute left-0 z-30 mt-1.5 w-60 animate-fade-up rounded-2xl border border-ink-200/80 bg-surface p-2.5 shadow-pop"
                       role="dialog"
                       aria-label="ستون‌های نمای جدول"
                     >

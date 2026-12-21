@@ -35,7 +35,7 @@ export default function DisplayMenu() {
     <div className="relative" ref={ref}>
       <button
         type="button"
-        className="btn-ghost btn-xs"
+        className="btn-ghost btn-xs btn-icon"
         onClick={() => setOpen((value) => !value)}
         aria-label="اندازه و حالت نمایش"
         aria-expanded={open}
@@ -49,7 +49,7 @@ export default function DisplayMenu() {
         <div
           role="dialog"
           aria-label="اندازه و حالت نمایش"
-          className="absolute left-0 z-[950] mt-2 w-[268px] animate-fade-up rounded-card border border-ink-200 bg-surface p-3 shadow-pop"
+          className="absolute left-0 z-[950] mt-2 w-[268px] animate-fade-up rounded-2xl border border-ink-200/70 bg-surface p-3 shadow-pop"
         >
           <p className="text-[12px] font-semibold text-ink-700">اندازهٔ نمایش</p>
           <p className="mt-0.5 text-[10.5px] text-ink-400">فقط برای همین مرورگر ذخیره می‌شود.</p>
@@ -63,8 +63,8 @@ export default function DisplayMenu() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setDisplay({ density: option })}
-                  className={`flex items-start gap-2 rounded-soft border px-2.5 py-2 text-right transition ${
-                    active ? 'border-brand-200 bg-brand-50 text-accent' : 'border-ink-200 bg-surface text-ink-600 hover:border-ink-300'
+                  className={`flex items-start gap-2 rounded-xl border px-2.5 py-2 text-right transition-colors duration-150 ${
+                    active ? 'border-brand-200 bg-brand-50/80 text-brand-700' : 'border-ink-200/70 bg-surface text-ink-600 hover:border-ink-300 hover:bg-ink-50/60'
                   }`}
                 >
                   <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center">
@@ -84,8 +84,8 @@ export default function DisplayMenu() {
               type="button"
               onClick={() => setDisplay({ present: !present })}
               aria-pressed={present}
-              className={`flex w-full items-center justify-between gap-2 rounded-soft border px-2.5 py-2 text-[12px] transition ${
-                present ? 'border-brand-200 bg-brand-50 text-accent' : 'border-ink-200 text-ink-600 hover:border-ink-300'
+              className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[12px] transition-colors duration-150 ${
+                present ? 'border-brand-200 bg-brand-50/80 text-brand-700' : 'border-ink-200/70 text-ink-600 hover:border-ink-300 hover:bg-ink-50/60'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">

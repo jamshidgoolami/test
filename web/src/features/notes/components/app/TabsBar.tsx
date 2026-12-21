@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CalendarDays, FileText, X } from 'lucide-react';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useUiStore } from '@/features/notes/stores/ui-store';
 import { useWorkspaceStore } from '@/features/notes/stores/workspace-store';
@@ -74,7 +75,7 @@ export function TabsBar() {
               className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-start text-[12.5px] font-medium outline-none"
             >
               {summary?.icon ? (
-                <span className="shrink-0 text-[14px] leading-none">{summary.icon}</span>
+                <NoteIcon icon={summary.icon} size="sm" />
               ) : summary?.dailyDate ? (
                 <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
               ) : (

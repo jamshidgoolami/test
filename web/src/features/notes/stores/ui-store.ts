@@ -2,6 +2,13 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import {
+  DEFAULT_TOOLBAR_HIDDEN,
+  normalizeToolbarHidden,
+  normalizeToolbarOrder,
+  TOOLBAR_TOOL_IDS,
+  type ToolbarToolId,
+} from '@/features/notes/lib/toolbar-config';
 
 export interface Tab {
   noteId: string;
@@ -27,7 +34,15 @@ interface UiState {
   focusMode: boolean;
   typewriterMode: boolean;
   treeSections: TreeSections;
+  searchTarget: { noteId: string; query: string; nonce: number } | null;
+  toolbarOrder: ToolbarToolId[];
+  toolbarHidden: ToolbarToolId[];
 
+  setSearchTarget: (target: { noteId: string; query: string } | null) => void;
+  toggleToolbarTool: (id: ToolbarToolId) => void;
+  moveToolbarTool: (id: ToolbarToolId, direction: -1 | 1) => void;
+  reorderToolbarTool: (sourceId: ToolbarToolId, targetId: ToolbarToolId) => void;
+  resetToolbar: () => void;
   openNote: (noteId: string, options?: { newTab?: boolean }) => void;
   closeTab: (noteId: string) => void;
   reorderTabs: (sourceId: string, targetId: string) => void;
@@ -63,7 +78,41 @@ export const useUiStore = create<UiState>()(
       focusMode: false,
       typewriterMode: false,
       treeSections: { pinned: true, recent: true },
+      searchTarget: null,
+      toolbarOrder: [...TOOLBAR_TOOL_IDS],
+      toolbarHidden: [...DEFAULT_TOOLBAR_HIDDEN],
 
+      setSearchTarget: (target) =>
+        set({ searchTarget: target ? { ...target, nonce: Date.now() } : null }),
+      toggleToolbarTool: (id) =>
+        set((state) => {
+          const hidden = state.toolbarHidden.includes(id)
+            ? state.toolbarHidden.filter((item) => item !== id)
+            : [...state.toolbarHidden, id];
+          return { toolbarHidden: normalizeToolbarHidden(hidden) };
+        }),
+      moveToolbarTool: (id, direction) =>
+        set((state) => {
+          const order = normalizeToolbarOrder(state.toolbarOrder);
+          const index = order.indexOf(id);
+          const target = index + direction;
+          if (index < 0 || target < 0 || target >= order.length) return {};
+          [order[index], order[target]] = [order[target], order[index]];
+          return { toolbarOrder: order };
+        }),
+      reorderToolbarTool: (sourceId, targetId) =>
+        set((state) => {
+          if (sourceId === targetId) return {};
+          const order = normalizeToolbarOrder(state.toolbarOrder);
+          const from = order.indexOf(sourceId);
+          const to = order.indexOf(targetId);
+          if (from < 0 || to < 0) return {};
+          const [moved] = order.splice(from, 1);
+          order.splice(to, 0, moved);
+          return { toolbarOrder: order };
+        }),
+      resetToolbar: () =>
+        set({ toolbarOrder: [...TOOLBAR_TOOL_IDS], toolbarHidden: [...DEFAULT_TOOLBAR_HIDDEN] }),
       openNote: (noteId, _options) => {
         const { tabs } = get();
         const exists = tabs.some((tab) => tab.noteId === noteId);
@@ -142,6 +191,8 @@ export const useUiStore = create<UiState>()(
         focusMode: state.focusMode,
         typewriterMode: state.typewriterMode,
         treeSections: state.treeSections,
+        toolbarOrder: state.toolbarOrder,
+        toolbarHidden: state.toolbarHidden,
       }),
     },
   ),

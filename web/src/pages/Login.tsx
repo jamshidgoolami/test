@@ -102,25 +102,27 @@ export default function Login() {
         <ThemeIconButton />
       </div>
       {/* پس‌زمینهٔ نرم — بدون تصویر خارجی تا CSP دست‌نخورده بماند */}
-      <div className="pointer-events-none absolute -top-32 right-1/2 h-[520px] w-[520px] translate-x-1/2 rounded-full bg-brand-200/40 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 left-0 h-[420px] w-[420px] rounded-full bg-emerald-200/30 blur-3xl" />
+      <div className="bg-grid-soft pointer-events-none absolute inset-0 opacity-70" />
+      <div className="pointer-events-none absolute -top-32 right-1/2 h-[520px] w-[520px] translate-x-1/2 rounded-full bg-brand-200/45 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 left-0 h-[420px] w-[420px] rounded-full bg-emerald-200/35 blur-3xl" />
+      <div className="pointer-events-none absolute -left-24 top-1/4 h-[320px] w-[320px] rounded-full bg-violet-200/25 blur-3xl" />
 
-      <div className="relative w-full max-w-sm animate-fade-up">
-        <div className="mb-5 flex flex-col items-center text-center">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-600 text-white shadow-pop">
-            <Activity size={24} />
+      <div className="relative w-full max-w-[380px] animate-fade-up">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <span className="grid h-14 w-14 place-items-center rounded-[18px] bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-[0_18px_36px_-16px_rgb(37_99_235/0.8)] ring-1 ring-inset ring-white/20">
+            <Activity size={26} />
           </span>
-          <h1 className="mt-3 text-lg font-bold text-ink-800">
+          <h1 className="mt-4 text-xl font-bold tracking-tight text-ink-900">
             {setupRequired ? 'راه‌اندازی اولیه' : 'سامانهٔ پایش شبکه'}
           </h1>
-          <p className="mt-1 text-[12px] leading-5 text-ink-500">
+          <p className="mt-1.5 text-[12px] leading-5 text-ink-500">
             {setupRequired
               ? 'نخستین حساب مدیر را بسازید تا سامانه راه‌اندازی شود'
               : 'برای مشاهدهٔ وضعیت تجهیزات وارد شوید'}
           </p>
         </div>
 
-        <form onSubmit={submit} className="card space-y-4 p-5">
+        <form onSubmit={submit} className="card space-y-4 border-ink-200/70 p-6 shadow-pop">
           {shownError ? (
             <p className="rounded-soft border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-danger" role="alert">
               {shownError}
@@ -135,7 +137,7 @@ export default function Login() {
               <User size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400" />
               <input
                 id="username"
-                className="field pr-9"
+                className="field !rounded-xl pr-9"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
@@ -154,7 +156,7 @@ export default function Login() {
               <LockKeyhole size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400" />
               <input
                 id="password"
-                className="field px-9"
+                className="field !rounded-xl px-9"
                 type={show ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -183,7 +185,7 @@ export default function Login() {
                 <LockKeyhole size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400" />
                 <input
                   id="confirmPassword"
-                  className="field px-9"
+                  className="field !rounded-xl px-9"
                   type={show ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -203,7 +205,7 @@ export default function Login() {
             </ul>
           ) : null}
 
-          <button type="submit" className="btn-primary w-full justify-center" disabled={busy || !canSubmit}>
+          <button type="submit" className="btn-primary w-full justify-center !py-2.5 !text-sm" disabled={busy || !canSubmit}>
             {busy ? (setupRequired ? 'در حال ساخت حساب…' : 'در حال ورود…') : setupRequired ? 'ساخت حساب مدیر و ورود' : 'ورود به سامانه'}
           </button>
 

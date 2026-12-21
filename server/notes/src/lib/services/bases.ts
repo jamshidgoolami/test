@@ -198,6 +198,7 @@ export async function deleteBase(ctx: RoleContext, baseId: string): Promise<void
 interface RawRow {
   id: string;
   title: string;
+  icon: string | null;
   folderId: string;
   pinned: boolean;
   favorite: boolean;
@@ -387,6 +388,7 @@ export async function queryBaseRows(
     .select({
       id: notes.id,
       title: notes.title,
+      icon: notes.icon,
       folderId: notes.folderId,
       pinned: notes.pinned,
       favorite: notes.favorite,
@@ -469,6 +471,7 @@ export async function queryBaseRows(
   let rows: RawRow[] = noteRows.map((row) => ({
     id: row.id,
     title: row.title,
+    icon: row.icon ?? null,
     folderId: row.folderId,
     pinned: row.pinned,
     favorite: row.favorite,
@@ -505,6 +508,7 @@ export async function queryBaseRows(
     title: row.title,
     folderId: row.folderId,
     folderPath: row.folderPath,
+    icon: row.icon,
     coverUrl: row.coverUrl,
     tags: row.tags,
     properties: row.properties,

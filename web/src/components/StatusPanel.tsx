@@ -61,7 +61,7 @@ function StatusRow({
           ) : null}
           <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${t.dot}`} />
         </span>
-        <span className="shrink-0">{icon}</span>
+        <span className="shrink-0 text-ink-400">{icon}</span>
         <span className="truncate">{label}</span>
       </span>
       <span className={`num shrink-0 font-medium ${t.text}`}>{value}</span>
@@ -157,11 +157,11 @@ export default function StatusPanel({ collapsed = false }: { collapsed?: boolean
 
   return (
     <div
-      className={`mx-3 mb-3 rounded-card border border-ink-200/70 bg-ink-50/60 p-3 ${
+      className={`mx-3 mb-3 rounded-2xl border border-ink-200/60 bg-ink-50/50 p-3 ${
         collapsed ? 'lg:mx-auto lg:mb-4 lg:flex lg:items-center lg:justify-center lg:p-2' : ''
       }`}
     >
-      <div className={`flex items-center justify-between gap-2 text-[11px] font-medium text-ink-600 ${collapsed ? 'lg:hidden' : ''}`}>
+      <div className={`flex items-center justify-between gap-2 text-[11px] font-semibold text-ink-600 ${collapsed ? 'lg:hidden' : ''}`}>
         <span className="flex min-w-0 items-center gap-2">
           <Activity size={14} className="shrink-0 text-brand-500" />
           <span className="truncate">وضعیت سامانه</span>
@@ -169,7 +169,7 @@ export default function StatusPanel({ collapsed = false }: { collapsed?: boolean
         <span className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
-            className="btn-ghost btn-xs !p-1"
+            className="btn-ghost btn-xs btn-icon"
             onClick={() => void refreshStatus()}
             aria-label="به‌روزرسانی وضعیت"
             title="به‌روزرسانی وضعیت"
@@ -178,7 +178,7 @@ export default function StatusPanel({ collapsed = false }: { collapsed?: boolean
           </button>
           <button
             type="button"
-            className="btn-ghost btn-xs !p-1"
+            className="btn-ghost btn-xs btn-icon"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
             aria-controls="status-panel-body"
@@ -246,7 +246,7 @@ export default function StatusPanel({ collapsed = false }: { collapsed?: boolean
         </p>
       </div>
 
-      <Link to="/settings" className={`mt-2 block text-center text-[10.5px] text-accent hover:text-accent ${collapsed ? 'lg:hidden' : ''}`}>
+      <Link to="/settings" className={`mx-auto mt-2 block w-fit rounded-lg px-2 py-1 text-center text-[10.5px] font-medium text-brand-600 transition-colors hover:bg-surface hover:text-brand-700 ${collapsed ? 'lg:hidden' : ''}`}>
         مدیریت تنظیمات موتور
       </Link>
       </div>

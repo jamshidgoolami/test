@@ -60,7 +60,7 @@ export function DeviceCard({
   return (
     <div
       style={{ animationDelay: `${delay}ms` }}
-      className={`card device-card group relative animate-fade-up p-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-pop ${
+      className={`card device-card group relative animate-fade-up p-3 transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-pop ${
         selected ? 'ring-2 ring-brand-400/70' : ''
       } ${!device.enabled ? 'opacity-70' : ''}`}
     >
@@ -70,10 +70,10 @@ export function DeviceCard({
             <button
               type="button"
               onClick={onSelect}
-              className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition ${
+              className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border text-[10px] transition ${
                 selected
                   ? 'border-brand-500 bg-brand-500 text-white'
-                  : 'border-ink-300 bg-surface text-transparent hover:border-brand-300'
+                  : 'border-ink-300 bg-surface text-transparent hover:border-brand-400 hover:bg-brand-50'
               }`}
               aria-label="انتخاب"
             >
@@ -139,7 +139,7 @@ export function DeviceCard({
         ))}
       </div>
 
-      <div className="mt-2 rounded-soft bg-gradient-to-b from-ink-50/70 to-surface px-1.5 py-1">
+      <div className="mt-2 rounded-soft border border-ink-100/70 bg-gradient-to-b from-ink-50/70 to-surface px-1.5 py-1">
         {points.length ? (
           <LatencySpark points={points} threshold={threshold} height={52} />
         ) : (
@@ -177,35 +177,36 @@ export function DeviceCard({
             <>
               <button
                 type="button"
-                className={`btn-xs ${livePing.has(device.id) ? 'btn-soft' : 'btn-ghost'}`}
+                className={`btn-xs btn-icon ${livePing.has(device.id) ? 'btn-soft' : 'btn-ghost'}`}
                 onClick={() => livePing.toggle({ id: device.id, name: device.name, ip: device.ip, status })}
                 title="پنجرهٔ پینگ زنده (هر ثانیه)"
+                aria-label="پنجرهٔ پینگ زنده"
               >
-                <Activity size={13} />
+                <Activity size={14} />
               </button>
-              <button type="button" className="btn-ghost btn-xs" onClick={onPing} title="ارسال Ping لحظه‌ای">
-                <Wifi size={13} />
+              <button type="button" className="btn-ghost btn-xs btn-icon" onClick={onPing} title="ارسال Ping لحظه‌ای" aria-label="ارسال Ping لحظه‌ای">
+                <Wifi size={14} />
               </button>
             </>
           ) : null}
           {canWrite ? (
             <>
-              <button type="button" className="btn-ghost btn-xs" onClick={onEdit} title="ویرایش">
-                <Edit3 size={13} />
+              <button type="button" className="btn-ghost btn-xs btn-icon" onClick={onEdit} title="ویرایش" aria-label="ویرایش">
+                <Edit3 size={14} />
               </button>
-              <button type="button" className="btn-ghost btn-xs" onClick={onDelete} title="حذف">
-                <Trash2 size={13} />
+              <button type="button" className="btn-ghost btn-xs btn-icon hover:!border-red-200 hover:!bg-red-50 hover:!text-danger" onClick={onDelete} title="حذف" aria-label="حذف">
+                <Trash2 size={14} />
               </button>
             </>
           ) : null}
           <button
             type="button"
-            className="btn-ghost btn-xs"
+            className="btn-ghost btn-xs btn-icon"
             onClick={() => openDeviceAddress(device)}
             title={`بازکردن ${device.ip} در تب جدید`}
             aria-label={`بازکردن آدرس ${device.ip} در تب جدید`}
           >
-            <ExternalLink size={13} />
+            <ExternalLink size={14} />
           </button>
           <Link to={`/devices/${device.id}`} className="btn-soft btn-xs" title="جزئیات تجهیز">
             <Eye size={13} />

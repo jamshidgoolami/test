@@ -225,6 +225,12 @@
     cursor: pointer;
   }
 
+  /* آیکون‌های خطی برنامه: ضخامت یکدست و کمی سبک‌تر برای ظاهر مینیمال‌تر. */
+  svg.lucide {
+    stroke-width: 1.75;
+    flex-shrink: 0;
+  }
+
   input[type='number']::-webkit-outer-spin-button,
   input[type='number']::-webkit-inner-spin-button {
     -webkit-appearance: none;
@@ -323,8 +329,16 @@
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-soft px-3.5 py-2 text-sm font-medium
-    transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed select-none;
+  @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium leading-5
+    transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150 ease-out
+    disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none select-none;
+}
+
+@utility btn-icon {
+  @apply btn !p-0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.7rem;
 }
 
 @layer components {
@@ -337,33 +351,63 @@
   }
 
   .btn-primary {
-    @apply btn bg-brand-600 text-white shadow-soft hover:bg-brand-700;
+    @apply btn bg-brand-600 text-white;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.14);
+  }
+  .btn-primary:hover:not(:disabled) {
+    @apply bg-brand-700;
+    box-shadow: 0 6px 16px -8px rgb(var(--nw-brand-600) / 0.65), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+  .btn-primary:active:not(:disabled) {
+    @apply bg-brand-800;
   }
   /* سایهٔ دکمهٔ اصلی روی زمینهٔ تیره به‌جای سایهٔ خاکستری، هالهٔ آبی می‌شود */
   .dark .btn-primary {
-    box-shadow: 0 8px 22px -14px rgb(var(--nw-brand-500) / 0.9);
-  }
-  .btn-primary:hover:not(:disabled) {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
+    box-shadow: 0 6px 18px -12px rgb(var(--nw-brand-500) / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.1);
   }
   .btn-ghost {
-    @apply btn bg-surface/70 text-ink-600 border border-ink-200 hover:bg-surface hover:text-ink-800 hover:border-ink-300;
+    @apply btn border border-ink-200/80 bg-surface/80 text-ink-600 hover:border-ink-300/80 hover:bg-ink-50 hover:text-ink-800;
+    box-shadow: 0 1px 1px rgb(15 23 42 / 0.03);
+  }
+  .btn-ghost:active:not(:disabled) {
+    @apply bg-ink-100;
+  }
+  .dark .btn-ghost {
+    background-color: rgb(var(--nw-surface) / 0.55);
+    border-color: rgb(var(--nw-ink-200) / 0.9);
+  }
+  .dark .btn-ghost:hover:not(:disabled) {
+    background-color: rgb(var(--nw-ink-100));
   }
   .btn-soft {
-    @apply btn bg-brand-50 text-accent border border-brand-100 hover:bg-brand-100;
+    @apply btn border border-transparent bg-brand-50 text-brand-700 hover:bg-brand-100;
+  }
+  .dark .btn-soft {
+    color: rgb(var(--nw-brand-400));
   }
   .btn-warn {
-    @apply btn bg-sun-50 text-warning border border-sun-200 hover:bg-sun-100;
+    @apply btn border border-sun-100 bg-sun-50 text-warning hover:border-sun-200 hover:bg-sun-100;
   }
   .btn-danger {
-    @apply btn bg-red-50 text-danger border border-red-200 hover:bg-red-100;
+    @apply btn border border-red-100 bg-red-50 text-danger hover:border-red-200 hover:bg-red-100;
   }
   .btn-xs {
-    @apply px-2.5 py-1.5 text-xs rounded-xl gap-1.5;
+    @apply gap-1.5 rounded-[0.65rem] px-2.5 py-1.5 text-xs;
+  }
+  .btn-icon.btn-xs {
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: 0.65rem;
+  }
+  .btn svg.lucide {
+    flex-shrink: 0;
+  }
+  .btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgb(var(--nw-surface)), 0 0 0 4px rgb(var(--ring) / 0.4);
   }
   .nav-arrow {
-    @apply grid h-6 w-6 shrink-0 place-items-center rounded-md border border-ink-200 bg-surface text-ink-500 transition hover:bg-ink-50 hover:text-ink-700 disabled:opacity-40;
+    @apply grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-ink-200/80 bg-surface text-ink-500 transition-colors duration-150 hover:border-ink-300 hover:bg-ink-50 hover:text-ink-700 disabled:opacity-40;
   }
 
   .field {
@@ -381,7 +425,7 @@
   }
 
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-pill px-2.5 py-1 text-[12px] font-medium border;
+    @apply inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-[11.5px] font-medium;
   }
 
   .table-wrap {
@@ -426,11 +470,39 @@
   }
 
   .nav-item {
-    @apply flex items-center gap-3 rounded-soft px-3 py-2.5 text-sm font-medium text-ink-500
-      transition-all duration-200 hover:bg-surface hover:text-ink-800 hover:shadow-soft;
+    @apply relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-ink-500
+      transition-colors duration-150 hover:bg-ink-50 hover:text-ink-800;
+  }
+  .nav-item svg.lucide {
+    opacity: 0.75;
+    transition: opacity 150ms ease, color 150ms ease;
+  }
+  .nav-item:hover svg.lucide,
+  .nav-item-active svg.lucide {
+    opacity: 1;
   }
   .nav-item-active {
-    @apply bg-surface text-accent shadow-soft border border-brand-100/80;
+    @apply bg-brand-50/80 font-semibold text-brand-700;
+    box-shadow: inset 0 0 0 1px rgb(var(--nw-brand-200) / 0.55);
+  }
+  .nav-item-active::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    height: 1.1rem;
+    width: 3px;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background: rgb(var(--nw-brand-500));
+  }
+  .dark .nav-item-active {
+    background-color: rgb(var(--nw-brand-500) / 0.14);
+    color: rgb(var(--nw-brand-400));
+    box-shadow: inset 0 0 0 1px rgb(var(--nw-brand-500) / 0.22);
+  }
+  .dark .nav-item:hover {
+    background-color: rgb(var(--nw-ink-100) / 0.7);
   }
 
   .section-title {
@@ -439,10 +511,9 @@
 
   /* دکمهٔ «؟» و کادر متن راهنما: متن‌های بلند راهنما فقط با کلیک باز می‌شوند */
   .help-tip {
-    @apply inline-grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border border-ink-200 bg-surface/80 text-ink-400 transition-colors;
+    @apply inline-grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border border-ink-200/80 bg-surface/60 text-ink-400 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-accent;
     vertical-align: middle;
   }
-  .help-tip:hover,
   .help-tip[aria-expanded='true'] {
     @apply border-brand-300 bg-brand-50 text-accent;
   }
@@ -1868,6 +1939,134 @@ html[data-density='large'] .text-\[12\.5px\] {
 }
 html[data-density='compact'] .text-\[12\.5px\] {
   font-size: 11.9px;
+}
+
+/* ------------------------------------------------------------------ */
+/* جلای نهایی رابط — سطح‌های نرم‌تر، کنتراست بهتر و لمس راحت‌تر موبایل */
+/* ------------------------------------------------------------------ */
+
+/* روشنایی بسیار ملایم پس‌زمینه در تم روشن و هالهٔ عمق‌دهنده در تم تاریک */
+body {
+  background-image:
+    radial-gradient(1100px 480px at 100% -12%, rgb(var(--nw-brand-100) / 0.5), transparent 62%),
+    radial-gradient(900px 420px at -10% 0%, rgb(var(--nw-violet-50) / 0.65), transparent 60%);
+  background-attachment: fixed;
+}
+.dark body {
+  background-image:
+    radial-gradient(1000px 480px at 90% -10%, rgb(var(--nw-brand-500) / 0.13), transparent 62%),
+    radial-gradient(800px 420px at 0% 0%, rgb(var(--nw-violet-600) / 0.09), transparent 60%);
+}
+
+::selection {
+  background: rgb(var(--nw-brand-200) / 0.65);
+}
+
+/* کارت‌ها: حاشیه کمی نرم‌تر و گذار آرام برای حالت‌های هاور */
+.card,
+.card-flat {
+  border-color: rgb(var(--nw-ink-200) / 0.62);
+}
+.dark .card,
+.dark .card-flat {
+  border-color: rgb(var(--nw-ink-200) / 0.85);
+}
+
+/* دکمه‌ها: فشردن نرم و بازخورد لمسی واضح */
+.btn {
+  letter-spacing: -0.005em;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn-soft:hover:not(:disabled) {
+  box-shadow: 0 6px 14px -12px rgb(var(--nw-brand-500) / 0.7);
+}
+.btn-danger:hover:not(:disabled),
+.btn-warn:hover:not(:disabled) {
+  box-shadow: 0 6px 14px -14px rgb(15 23 42 / 0.35);
+}
+
+/* فیلدها: پس‌زمینهٔ تمیزتر در تم تاریک و واکنش نرم به هاور */
+.field:hover:not(:focus) {
+  border-color: rgb(var(--nw-ink-300));
+}
+.dark .field {
+  background-color: rgb(var(--nw-ink-100) / 0.6);
+  border-color: rgb(var(--nw-ink-200) / 0.9);
+}
+.dark .field:hover:not(:focus) {
+  border-color: rgb(var(--nw-ink-300));
+}
+.dark .field:focus {
+  background-color: rgb(var(--nw-surface));
+}
+
+/* جدول‌ها: هدر سبک‌تر، ردیف‌های تمیزتر و خط آخر بدون حاشیه */
+.table-wrap {
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.04), 0 16px 36px -30px rgb(15 23 42 / 0.28);
+}
+.table thead th {
+  padding-top: 0.8rem;
+  padding-bottom: 0.8rem;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background-color: rgb(var(--nw-ink-50) / 0.85);
+  border-bottom-color: rgb(var(--nw-ink-200) / 0.8);
+}
+.table tbody td {
+  padding-top: 0.8rem;
+  padding-bottom: 0.8rem;
+}
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.table tbody tr:hover {
+  background-color: rgb(var(--nw-brand-50) / 0.55);
+}
+.dark .table tbody tr:hover {
+  background-color: rgb(var(--nw-brand-500) / 0.08);
+}
+.dark .table tbody td {
+  border-bottom-color: rgb(var(--nw-ink-200) / 0.55);
+}
+
+/* کارت تجهیزات در عرض‌های کم: همهٔ دکمه‌های عملیات در یک ردیف بمانند
+   (دکمهٔ «جزئیات» در این عرض‌ها فقط آیکون است). */
+@container device-card (max-width: 252px) {
+  .device-card__actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 0.2rem;
+  }
+  .device-card__actions > .btn-xs {
+    padding-inline: 0.3rem;
+  }
+  .device-card__actions .btn-icon.btn-xs {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+}
+
+/* موبایل: هدف لمسی بزرگ‌تر برای دکمه‌های آیکونی و فاصلهٔ بهتر ردیف‌ها */
+@media (max-width: 640px) {
+  .btn-icon.btn-xs {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+  .nav-item {
+    padding-top: 0.62rem;
+    padding-bottom: 0.62rem;
+    font-size: 14px;
+  }
+  .table tbody td {
+    padding-block: 0.7rem;
+  }
+  .chip {
+    padding: 0.3rem 0.65rem;
+  }
 }
 
 /* پیوند پرش به محتوا: تا وقتی فوکوس نگیرد دیده نمی‌شود. با کلاس مستقل

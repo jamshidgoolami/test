@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, BookOpen, Database, Gamepad2, Layers, LayoutGrid, Map as MapIcon, MonitorSmartphone, Palette, Pause, Play, RefreshCw, RotateCcw, Save, Server, Settings2, Tag as TagIcon, Trash2, TriangleAlert, Users, Wrench } from 'lucide-react';
+import { Activity, BookOpen, Database, Gamepad2, Layers, LayoutGrid, Map as MapIcon, MonitorSmartphone, NotebookPen, Palette, Pause, Play, RefreshCw, RotateCcw, Save, Search, Server, Settings2, Tag as TagIcon, Trash2, TriangleAlert, Users, Wrench } from 'lucide-react';
 import { api } from '../lib/api';
 import { MODE_LABEL } from '../components/Layout';
 import { useApp, useAsync, useToast } from '../lib/store';
@@ -20,12 +20,15 @@ import { LayersTab } from '../features/settings/tabs/LayersTab';
 import { WidgetLayoutTab } from '../features/settings/tabs/WidgetLayoutTab';
 import { RepairTab } from '../features/settings/tabs/RepairTab';
 import { UsersTab } from '../features/settings/tabs/UsersTab';
+import { NotesSettingsPanel } from '../features/notes/components/app/NotesSettingsPanel';
+import { NotesDataPanel } from '../features/notes/components/app/NotesDataPanel';
 import type { AppSettings } from '../lib/types';
 
-type TabKey = 'general' | 'engine' | 'display' | 'groups' | 'tags' | 'types' | 'layers' | 'widgets' | 'repair' | 'data' | 'users';
+type TabKey = 'general' | 'engine' | 'display' | 'groups' | 'tags' | 'types' | 'layers' | 'widgets' | 'repair' | 'data' | 'notes' | 'users';
 
 const SETTINGS_GROUPS: { label: string; tabs: TabKey[] }[] = [
   { label: 'پایه', tabs: ['general', 'display'] },
+  { label: 'یادداشت‌ها', tabs: ['notes'] },
   { label: 'پایش و نگهداری', tabs: ['engine', 'repair'] },
   { label: 'داده و دارایی', tabs: ['groups', 'tags', 'types', 'layers', 'widgets'] },
   { label: 'سیستم', tabs: ['data', 'users'] },
@@ -52,6 +55,7 @@ const TAB_SETTING_KEYS: Record<TabKey, string[]> = {
   types: [],
   layers: [],
   widgets: [],
+  notes: [],
   users: [],
 };
 
@@ -63,7 +67,7 @@ export default function Settings() {
   const canUsers = can('users:manage');
   const { params, setParam } = useUrlParams();
   const tabKeys: TabKey[] = [
-    ...(['general', 'engine', 'display', 'groups', 'tags', 'types', 'layers', 'widgets', 'repair', 'data'] as TabKey[]),
+    ...(['general', 'engine', 'display', 'groups', 'tags', 'types', 'layers', 'widgets', 'repair', 'data', 'notes'] as TabKey[]),
     ...(canUsers ? (['users'] as TabKey[]) : []),
   ];
   const tabParam = params.get('tab') as TabKey | null;
@@ -154,6 +158,7 @@ export default function Settings() {
     { key: 'widgets', label: 'چیدمان ویجت‌ها', icon: <LayoutGrid size={14} /> },
     { key: 'repair', label: 'علت‌ها و اقدامات', icon: <Wrench size={14} /> },
     { key: 'data', label: 'داده‌ها و نگهداری', icon: <Database size={14} /> },
+    { key: 'notes', label: 'یادداشت‌ها', icon: <NotebookPen size={14} /> },
     ...(canUsers ? [{ key: 'users' as TabKey, label: 'کاربران', icon: <Users size={14} /> }] : []),
   ];
 
@@ -164,19 +169,27 @@ export default function Settings() {
       <Card padded={false} className="xl:sticky xl:top-4 xl:flex xl:max-h-[calc(100dvh-4.5rem)] xl:flex-col">
         <div className="border-b border-ink-100 p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-semibold text-ink-800">تنظیمات</p>
+            <p className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-ink-800">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-brand-50 to-brand-100/70 text-brand-600 ring-1 ring-inset ring-brand-200/50">
+                <Settings2 size={14} />
+              </span>
+              تنظیمات
+            </p>
             <Link to="/docs" className="btn-ghost btn-xs text-accent" title="مستندات و راهنما">
               <BookOpen size={14} />
               مستندات
             </Link>
           </div>
-          <input
-            className="field mt-2 !py-1.5 !text-[12px]"
-            placeholder="جست‌وجوی بخش تنظیمات…"
-            value={tabSearch}
-            onChange={(event) => setTabSearch(event.target.value)}
-            aria-label="جست‌وجوی بخش تنظیمات"
-          />
+          <div className="relative mt-2.5">
+            <Search size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <input
+              className="field !rounded-pill !py-1.5 pr-8 !text-[12px]"
+              placeholder="جست‌وجوی بخش تنظیمات…"
+              value={tabSearch}
+              onChange={(event) => setTabSearch(event.target.value)}
+              aria-label="جست‌وجوی بخش تنظیمات"
+            />
+          </div>
         </div>
         {/* ارتفاع نوار از خود کادر می‌آید (flex) نه از یک عدد جادویی که با
             بلند شدن هدر یا تغییر چگالی غلط می‌شد. */}
@@ -186,22 +199,31 @@ export default function Settings() {
             if (!groupTabs.length) return null;
             return (
               <div key={group.label} className="space-y-1">
-                <p className="px-2 py-1 text-[12px] font-semibold text-ink-400">{group.label}</p>
+                <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold tracking-wide text-ink-400/90">{group.label}</p>
                 {groupTabs.map((item) => {
                   const dot = (TAB_SETTING_KEYS[item.key] ?? []).some((key) => dirtyKeys.includes(key));
+                  const active = tab === item.key;
                   return (
                     <button
                       key={item.key}
                       type="button"
                       onClick={() => setTab(item.key)}
-                      aria-current={tab === item.key ? 'page' : undefined}
-                      className={`flex w-full items-center gap-2 rounded-soft px-2.5 py-2 text-right text-[12.5px] transition ${
-                        tab === item.key ? 'bg-brand-50 font-medium text-accent' : 'text-ink-600 hover:bg-ink-50'
+                      aria-current={active ? 'page' : undefined}
+                      className={`relative flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-right text-[12.5px] transition-all duration-150 ${
+                        active
+                          ? 'bg-brand-50/80 font-semibold text-brand-700 shadow-[inset_0_0_0_1px_rgb(var(--nw-brand-200)/0.55)]'
+                          : 'text-ink-600 hover:bg-ink-50 hover:text-ink-800'
                       }`}
                     >
-                      {item.icon}
+                      <span
+                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg transition-colors ${
+                          active ? 'bg-surface text-brand-600 shadow-soft' : 'bg-ink-100/70 text-ink-500'
+                        }`}
+                      >
+                        {item.icon}
+                      </span>
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {dot ? <span className="h-2 w-2 shrink-0 rounded-full bg-sun-500" title="تغییر ذخیره‌نشده" /> : null}
+                      {dot ? <span className="h-2 w-2 shrink-0 rounded-full bg-sun-500 shadow-[0_0_0_3px_rgb(var(--nw-sun-500)/0.18)]" title="تغییر ذخیره‌نشده" /> : null}
                     </button>
                   );
                 })}
@@ -434,6 +456,7 @@ export default function Settings() {
         </Card>
       ) : null}
 
+      {tab === 'notes' ? <NotesSettingsPanel /> : null}
       {tab === 'groups' ? <GroupsTab /> : null}
       {tab === 'tags' ? <TagsTab /> : null}
       {tab === 'types' ? <DeviceTypesTab /> : null}
@@ -629,6 +652,11 @@ export default function Settings() {
                 <Database size={13} />
                 ساخت پشتیبان اکنون
               </button>
+              <div className="border-t border-ink-100 pt-4">
+                <p className="mb-1 text-[12.5px] font-bold text-ink-800">پشتیبان‌گیری و داده‌های یادداشت‌ها (نگار)</p>
+                <p className="mb-3 text-[11.5px] leading-relaxed text-ink-500">پشتیبان JSON، خروجی Markdown، بازیابی، ورود فایل و نگهداری نسخه‌های یادداشت‌ها</p>
+                <NotesDataPanel />
+              </div>
             </div>
           </Card>
 

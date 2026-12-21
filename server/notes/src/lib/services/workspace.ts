@@ -1,16 +1,18 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../db';
 import {
   dailyNotes,
   folders,
+  noteTags,
   notes,
+  tags,
   userSettings,
   users,
   workspaces,
 } from '../db/schema';
 import { AppError } from '../errors';
 import { listPropertyDefinitions } from './properties';
-import { DEFAULT_SETTINGS, ensureInboxFolder, folderDto, iso, noteSummaryDto, settingsToDto, untitled } from './shared';
+import { DEFAULT_SETTINGS, ensureInboxFolder, folderDto, iso, noteSummaryDto, settingsToDto, tagDto, untitled } from './shared';
 import { listTags } from './tags';
 import { countTrash } from './trash';
 import { getNotesIdentity } from '../request-context';
@@ -290,12 +292,30 @@ export async function getWorkspaceSnapshot(ctx: RoleContext): Promise<WorkspaceS
     ? settingsToDto(settingsRow)
     : { ...DEFAULT_SETTINGS, locale: ctx.locale, calendar: ctx.calendar };
 
+  const noteIds = noteRows.map((row) => row.note.id);
+  const noteTagRows = noteIds.length
+    ? await db
+        .select({ noteId: noteTags.noteId, tag: tags })
+        .from(noteTags)
+        .innerJoin(tags, eq(tags.id, noteTags.tagId))
+        .where(inArray(noteTags.noteId, noteIds))
+    : [];
+  const tagsByNote = new Map<string, ReturnType<typeof tagDto>[]>();
+  for (const row of noteTagRows) {
+    const list = tagsByNote.get(row.noteId) ?? [];
+    list.push(tagDto(row.tag));
+    tagsByNote.set(row.noteId, list);
+  }
+
   return {
     user: { id: user.id, name: user.name, email: user.email },
     workspace: { id: workspace.id, name: workspace.name },
     settings,
     folders: folderRows.map(folderDto),
-    notes: noteRows.map(({ note, dailyDate }) => noteSummaryDto(note, dailyDate ?? null)),
+    notes: noteRows.map(({ note, dailyDate }) => ({
+      ...noteSummaryDto(note, dailyDate ?? null),
+      tags: tagsByNote.get(note.id) ?? [],
+    })),
     tags: tagList,
     propertyDefinitions: definitions,
     trashCount,

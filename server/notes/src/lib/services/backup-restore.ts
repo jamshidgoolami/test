@@ -412,7 +412,7 @@ export async function restoreBackup(
           contentMarkdown: normalized.contentMarkdown || fallbackMarkdown,
           pinned: Boolean(row.pinned),
           favorite: Boolean(row.favorite),
-          icon: typeof row.icon === 'string' ? row.icon.slice(0, 16) : null,
+          icon: typeof row.icon === 'string' ? row.icon.slice(0, 64) : null,
           coverUrl: typeof row.coverUrl === 'string' ? row.coverUrl.slice(0, 2048) : null,
           remindAt: typeof row.remindAt === 'string' && !Number.isNaN(new Date(row.remindAt).getTime()) ? new Date(row.remindAt) : null,
           sortOrder: num(row, 'sortOrder', 1000),

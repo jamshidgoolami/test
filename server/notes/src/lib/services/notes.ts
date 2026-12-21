@@ -449,7 +449,7 @@ export async function setNoteFlags(
   coverUrl: string | null;
   remindAt: string | null;
 }> {
-  const icon = input.icon !== undefined ? (input.icon?.trim().slice(0, 16) || null) : undefined;
+  const icon = input.icon !== undefined ? (input.icon?.trim().slice(0, 64) || null) : undefined;
   const coverUrl = input.coverUrl !== undefined ? (input.coverUrl?.trim() || null) : undefined;
   let remindAt: Date | null | undefined;
   if (input.remindAt !== undefined) {
@@ -794,17 +794,28 @@ export async function searchNotes(
   const pathFor = buildFolderPaths(folderRows);
 
   // Extra source lookup only for the returned page of results (bounded, avoids N+1).
-  const tagsByNote = new Map<string, string[]>();
+  const tagsByNote = new Map<string, ReturnType<typeof tagDto>[]>();
+  const tagNamesByNote = new Map<string, string[]>();
   const propsByNote = new Map<string, string[]>();
   const attachmentsByNote = new Map<string, string[]>();
   const resultIds = rows.map((row) => row.note.id);
+  if (resultIds.length > 0) {
+    const tagRows = await db
+      .select({ noteId: noteTags.noteId, tag: tags })
+      .from(noteTags)
+      .innerJoin(tags, eq(tags.id, noteTags.tagId))
+      .where(inArray(noteTags.noteId, resultIds));
+    for (const row of tagRows) {
+      const list = tagsByNote.get(row.noteId) ?? [];
+      list.push(tagDto(row.tag));
+      tagsByNote.set(row.noteId, list);
+      const names = tagNamesByNote.get(row.noteId) ?? [];
+      names.push(row.tag.name);
+      tagNamesByNote.set(row.noteId, names);
+    }
+  }
   if (q && resultIds.length > 0) {
-    const [tagRows, propRows, attRows] = await Promise.all([
-      db
-        .select({ noteId: noteTags.noteId, name: tags.name })
-        .from(noteTags)
-        .innerJoin(tags, eq(tags.id, noteTags.tagId))
-        .where(inArray(noteTags.noteId, resultIds)),
+    const [propRows, attRows] = await Promise.all([
       db
         .select({
           noteId: noteProperties.noteId,
@@ -819,11 +830,6 @@ export async function searchNotes(
         .from(attachments)
         .where(inArray(attachments.noteId, resultIds)),
     ]);
-    for (const row of tagRows) {
-      const list = tagsByNote.get(row.noteId) ?? [];
-      list.push(row.name);
-      tagsByNote.set(row.noteId, list);
-    }
     for (const row of propRows) {
       const list = propsByNote.get(row.noteId) ?? [];
       list.push(`${row.name} ${String(row.value ?? '')}`);
@@ -843,11 +849,15 @@ export async function searchNotes(
       title: note.title,
       pinned: note.pinned,
       favorite: note.favorite,
+      icon: note.icon ?? null,
+      coverUrl: note.coverUrl ?? null,
+      remindAt: note.remindAt ? iso(note.remindAt) : null,
       sortOrder: note.sortOrder,
       version: note.version,
       createdAt: iso(note.createdAt),
       updatedAt: iso(note.updatedAt),
       dailyDate: dailyDate ?? null,
+      tags: tagsByNote.get(note.id) ?? [],
     };
     const folderPath = pathFor(note.folderId);
     const matches: string[] = [];
@@ -860,7 +870,7 @@ export async function searchNotes(
         matches.push('folder');
         for (const name of folderPath) if (includes(name)) matchedNames.push(name);
       }
-      for (const name of tagsByNote.get(note.id) ?? []) {
+      for (const name of tagNamesByNote.get(note.id) ?? []) {
         if (includes(name)) {
           if (!matches.includes('tag')) matches.push('tag');
           matchedNames.push(name);

@@ -192,17 +192,29 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             key={t.id}
             role={t.kind === 'error' ? 'alert' : 'status'}
             aria-live={t.kind === 'error' ? 'assertive' : 'polite'}
-            className={`pointer-events-auto animate-fade-up rounded-soft px-4 py-3 text-sm shadow-pop border max-w-sm ${
+            className={`pointer-events-auto animate-fade-up flex max-w-sm items-start gap-2.5 rounded-xl border px-4 py-3 text-[13px] font-medium shadow-pop backdrop-blur-md ${
               t.kind === 'success'
-                ? 'bg-emerald-50/95 border-emerald-200 text-success'
+                ? 'border-emerald-200 bg-emerald-50/95 text-success'
                 : t.kind === 'error'
-                  ? 'bg-red-50/95 border-red-200 text-danger'
+                  ? 'border-red-200 bg-red-50/95 text-danger'
                   : t.kind === 'warning'
-                    ? 'bg-sun-50/95 border-sun-200 text-warning'
-                    : 'bg-surface/95 border-ink-200 text-ink-700'
+                    ? 'border-sun-200 bg-sun-50/95 text-warning'
+                    : 'border-ink-200 bg-surface/95 text-ink-700'
             }`}
           >
-            {t.message}
+            <span
+              aria-hidden
+              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                t.kind === 'success'
+                  ? 'bg-emerald-500'
+                  : t.kind === 'error'
+                    ? 'bg-red-500'
+                    : t.kind === 'warning'
+                      ? 'bg-sun-500'
+                      : 'bg-brand-500'
+              }`}
+            />
+            <span className="min-w-0">{t.message}</span>
           </div>
         ))}
       </div>

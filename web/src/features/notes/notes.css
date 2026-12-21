@@ -42,34 +42,44 @@
   text-rendering: optimizeLegibility;
 }
 
-input,
-textarea,
-select {
+.ngr input,
+.ngr textarea,
+.ngr select,
+.ngr-portal input,
+.ngr-portal textarea,
+.ngr-portal select {
   accent-color: var(--primary);
 }
 
-:where(input, textarea)::placeholder {
+:where(.ngr input, .ngr textarea, .ngr-portal input, .ngr-portal textarea)::placeholder {
   color: var(--muted);
   opacity: 0.72;
 }
 
-button,
-input,
-textarea,
-select {
+.ngr button,
+.ngr input,
+.ngr textarea,
+.ngr select,
+.ngr-portal button,
+.ngr-portal input,
+.ngr-portal textarea,
+.ngr-portal select {
   font: inherit;
   color: inherit;
 }
 
-button {
+.ngr button,
+.ngr-portal button {
   cursor: pointer;
 }
 
-button:disabled {
+.ngr button:disabled,
+.ngr-portal button:disabled {
   cursor: not-allowed;
 }
 
-::selection {
+.ngr ::selection,
+.ngr-portal ::selection {
   background: color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
@@ -200,6 +210,19 @@ button:disabled {
 
 .note-editor .ProseMirror > *:first-child {
   margin-top: 0;
+}
+
+/* Search match highlight inside the editor. */
+.note-editor .ProseMirror .search-hit {
+  background: #fde047;
+  color: #1f2937;
+  border-radius: 0.2rem;
+  padding: 0 0.08em;
+  box-shadow: 0 0 0 1px rgba(202, 138, 4, 0.45);
+}
+.dark .note-editor .ProseMirror .search-hit {
+  background: #facc15;
+  color: #111827;
 }
 
 .note-editor .ProseMirror p,
@@ -381,15 +404,27 @@ button:disabled {
 
 .note-editor .ProseMirror .tableWrapper {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   margin: 1rem 0;
   padding-bottom: 0.25rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.note-editor .ProseMirror .tableWrapper::-webkit-scrollbar {
+  height: 8px;
+}
+
+.note-editor .ProseMirror .tableWrapper::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--line-strong);
 }
 
 .note-editor .ProseMirror table {
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
-  min-width: 320px;
+  min-width: 220px;
   overflow: hidden;
 }
 
@@ -548,7 +583,8 @@ button:disabled {
   color-scheme: dark;
 }
 
-.dark ::selection {
+.dark .ngr ::selection,
+.dark .ngr-portal ::selection {
   background: rgba(43, 179, 163, 0.32);
 }
 
@@ -610,6 +646,143 @@ button:disabled {
 
 .note-editor .ProseMirror .tableWrapper {
   border-radius: 0.75rem;
+}
+
+/* Table tools row: wraps on desktop, scrolls as one line on small screens. */
+.table-tools > * {
+  flex: none;
+}
+
+@media (max-width: 639px) {
+  .table-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-tools::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Cell colors are stored as hex values. In dark mode, replace the light-mode
+   palette with darker tints (and light text colors with readable ones) so cells
+   keep enough contrast with the editor text. */
+.dark .note-editor .ProseMirror td[style*='#e6f4f2' i],
+.dark .note-editor .ProseMirror th[style*='#e6f4f2' i] {
+  background-color: #123b38 !important;
+}
+.dark .note-editor .ProseMirror td[style*='#fef9c3' i],
+.dark .note-editor .ProseMirror th[style*='#fef9c3' i] {
+  background-color: #3d3413 !important;
+}
+.dark .note-editor .ProseMirror td[style*='#dcfce7' i],
+.dark .note-editor .ProseMirror th[style*='#dcfce7' i] {
+  background-color: #123a25 !important;
+}
+.dark .note-editor .ProseMirror td[style*='#dbeafe' i],
+.dark .note-editor .ProseMirror th[style*='#dbeafe' i] {
+  background-color: #162e4d !important;
+}
+.dark .note-editor .ProseMirror td[style*='#fce7f3' i],
+.dark .note-editor .ProseMirror th[style*='#fce7f3' i] {
+  background-color: #3c1c30 !important;
+}
+.dark .note-editor .ProseMirror td[style*='#f1f5f9' i],
+.dark .note-editor .ProseMirror th[style*='#f1f5f9' i] {
+  background-color: #202b3a !important;
+}
+.dark .note-editor .ProseMirror td[style*='#fee2e2' i],
+.dark .note-editor .ProseMirror th[style*='#fee2e2' i] {
+  background-color: #3c1d20 !important;
+}
+
+.dark .note-editor .ProseMirror td[style*='#18212f' i],
+.dark .note-editor .ProseMirror th[style*='#18212f' i] {
+  color: #e8eef7 !important;
+}
+.dark .note-editor .ProseMirror td[style*='#b91c1c' i],
+.dark .note-editor .ProseMirror th[style*='#b91c1c' i] {
+  color: #f87171 !important;
+}
+.dark .note-editor .ProseMirror td[style*='#0f766e' i],
+.dark .note-editor .ProseMirror th[style*='#0f766e' i] {
+  color: #2dd4bf !important;
+}
+.dark .note-editor .ProseMirror td[style*='#1d4ed8' i],
+.dark .note-editor .ProseMirror th[style*='#1d4ed8' i] {
+  color: #60a5fa !important;
+}
+.dark .note-editor .ProseMirror td[style*='#7c3aed' i],
+.dark .note-editor .ProseMirror th[style*='#7c3aed' i] {
+  color: #c4b5fd !important;
+}
+.dark .note-editor .ProseMirror td[style*='#b45309' i],
+.dark .note-editor .ProseMirror th[style*='#b45309' i] {
+  color: #fbbf24 !important;
+}
+.dark .note-editor .ProseMirror td[style*='#64748b' i],
+.dark .note-editor .ProseMirror th[style*='#64748b' i] {
+  color: #94a3b8 !important;
+}
+
+/* Keep the toolbar swatches in sync with the dark palette. */
+.dark .table-tools [data-swatch-bg='#e6f4f2'],
+.dark .ngr-portal [data-swatch-bg='#e6f4f2'] {
+  background-color: #123b38 !important;
+}
+.dark .table-tools [data-swatch-bg='#fef9c3'],
+.dark .ngr-portal [data-swatch-bg='#fef9c3'] {
+  background-color: #3d3413 !important;
+}
+.dark .table-tools [data-swatch-bg='#dcfce7'],
+.dark .ngr-portal [data-swatch-bg='#dcfce7'] {
+  background-color: #123a25 !important;
+}
+.dark .table-tools [data-swatch-bg='#dbeafe'],
+.dark .ngr-portal [data-swatch-bg='#dbeafe'] {
+  background-color: #162e4d !important;
+}
+.dark .table-tools [data-swatch-bg='#fce7f3'],
+.dark .ngr-portal [data-swatch-bg='#fce7f3'] {
+  background-color: #3c1c30 !important;
+}
+.dark .table-tools [data-swatch-bg='#f1f5f9'],
+.dark .ngr-portal [data-swatch-bg='#f1f5f9'] {
+  background-color: #202b3a !important;
+}
+.dark .table-tools [data-swatch-bg='#fee2e2'],
+.dark .ngr-portal [data-swatch-bg='#fee2e2'] {
+  background-color: #3c1d20 !important;
+}
+.dark .table-tools [data-swatch-text='#18212f'],
+.dark .ngr-portal [data-swatch-text='#18212f'] {
+  color: #e8eef7 !important;
+}
+.dark .table-tools [data-swatch-text='#b91c1c'],
+.dark .ngr-portal [data-swatch-text='#b91c1c'] {
+  color: #f87171 !important;
+}
+.dark .table-tools [data-swatch-text='#0f766e'],
+.dark .ngr-portal [data-swatch-text='#0f766e'] {
+  color: #2dd4bf !important;
+}
+.dark .table-tools [data-swatch-text='#1d4ed8'],
+.dark .ngr-portal [data-swatch-text='#1d4ed8'] {
+  color: #60a5fa !important;
+}
+.dark .table-tools [data-swatch-text='#7c3aed'],
+.dark .ngr-portal [data-swatch-text='#7c3aed'] {
+  color: #c4b5fd !important;
+}
+.dark .table-tools [data-swatch-text='#b45309'],
+.dark .ngr-portal [data-swatch-text='#b45309'] {
+  color: #fbbf24 !important;
+}
+.dark .table-tools [data-swatch-text='#64748b'],
+.dark .ngr-portal [data-swatch-text='#64748b'] {
+  color: #94a3b8 !important;
 }
 
 .note-editor .ProseMirror td[style*='background-color'],
@@ -823,7 +996,7 @@ button:disabled {
 /* Compact density: scale rem-based spacing down by 6% while px text stays readable. */
 
 /* Unified keyboard focus ring. */
-:where(button, a, input, select, textarea, summary, [role='button'], [tabindex]):focus-visible {
+:where(.ngr, .ngr-portal) :where(button, a, input, select, textarea, summary, [role='button'], [tabindex]):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
   outline-offset: 2px;
 }
@@ -909,7 +1082,8 @@ button:disabled {
     opacity: 0.95;
   }
 }
-.skeleton {
+.ngr .skeleton,
+.ngr-portal .skeleton {
   border-radius: 0.6rem;
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   animation: skeleton-pulse 1.4s ease-in-out infinite;
@@ -1050,9 +1224,9 @@ button:disabled {
   color: var(--primary-strong);
 }
 .icon-btn-sm {
-  height: 2rem;
-  width: 2rem;
-  border-radius: 0.6rem;
+  height: 1.75rem;
+  width: 1.75rem;
+  border-radius: 0.55rem;
 }
 .icon-btn-accent {
   color: var(--primary);
@@ -1114,75 +1288,94 @@ button:disabled {
 }
 
 /* Button variants: theme-aware colors for every accent palette. */
-.btn-primary {
+.ngr .btn-primary,
+.ngr-portal .btn-primary {
   background: var(--primary);
   color: #ffffff;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
-.btn-primary:hover:not(:disabled) {
+.ngr .btn-primary:hover:not(:disabled),
+.ngr-portal .btn-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 86%, #000000);
 }
-.dark .btn-primary {
+.dark .ngr .btn-primary,
+.dark .ngr-portal .btn-primary {
   color: #06181a;
 }
-.dark .btn-primary:hover:not(:disabled) {
+.dark .ngr .btn-primary:hover:not(:disabled),
+.dark .ngr-portal .btn-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 88%, #ffffff);
 }
-.btn-secondary {
+.ngr .btn-secondary,
+.ngr-portal .btn-secondary {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-xs);
 }
-.btn-secondary:hover:not(:disabled) {
+.ngr .btn-secondary:hover:not(:disabled),
+.ngr-portal .btn-secondary:hover:not(:disabled) {
   border-color: var(--line-strong);
   background: var(--surface-2);
 }
-.btn-ghost {
+.ngr .btn-ghost,
+.ngr-portal .btn-ghost {
   color: var(--ink);
 }
-.btn-ghost:hover:not(:disabled) {
+.ngr .btn-ghost:hover:not(:disabled),
+.ngr-portal .btn-ghost:hover:not(:disabled) {
   background: var(--surface-2);
 }
-.btn-danger {
+.ngr .btn-danger,
+.ngr-portal .btn-danger {
   background: var(--danger);
   color: #ffffff;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
 }
-.btn-danger:hover:not(:disabled) {
+.ngr .btn-danger:hover:not(:disabled),
+.ngr-portal .btn-danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger) 86%, #000000);
 }
-.dark .btn-danger {
+.dark .ngr .btn-danger,
+.dark .ngr-portal .btn-danger {
   color: #2a0a0a;
 }
-.btn-soft {
+.ngr .btn-soft,
+.ngr-portal .btn-soft {
   background: var(--primary-soft);
   color: var(--primary-strong);
 }
-.btn-soft:hover:not(:disabled) {
+.ngr .btn-soft:hover:not(:disabled),
+.ngr-portal .btn-soft:hover:not(:disabled) {
   background: color-mix(in srgb, var(--primary) 15%, var(--surface));
 }
 
 /* Editor toolbar */
 .ds-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.15rem;
   border: 1px solid var(--line);
-  border-radius: 0.9rem;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--surface-2) 75%, transparent);
-  padding: 0.35rem;
+  padding: 0.2rem 0.35rem;
+  box-shadow: var(--shadow-xs);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ds-toolbar::-webkit-scrollbar {
+  display: none;
 }
 .ds-tool-btn {
   display: inline-flex;
-  height: 2rem;
-  min-width: 2rem;
+  height: 1.75rem;
+  min-width: 1.75rem;
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  border-radius: 0.55rem;
-  padding-inline: 0.45rem;
+  border-radius: 999px;
+  padding-inline: 0.3rem;
   font-size: 12px;
   font-weight: 500;
   color: color-mix(in srgb, var(--ink) 82%, transparent);
@@ -1199,10 +1392,19 @@ button:disabled {
 .ds-tool-btn:disabled {
   opacity: 0.35;
 }
+.ds-tool-drag {
+  cursor: grab;
+}
+.ds-tool-drag:active {
+  cursor: grabbing;
+}
+.ds-tool-drag[data-dragging='true'] {
+  opacity: 0.4;
+}
 .ds-divider-v {
   display: none;
   width: 1px;
-  height: 1.15rem;
+  height: 1rem;
   margin-inline: 0.2rem;
   flex: none;
   background: var(--line);
@@ -1213,11 +1415,11 @@ button:disabled {
   }
 }
 .ds-select-mini {
-  height: 2rem;
+  height: 1.75rem;
   border: 1px solid transparent;
-  border-radius: 0.55rem;
+  border-radius: 999px;
   background: transparent;
-  padding-inline: 0.5rem;
+  padding-inline: 0.35rem;
   font-size: 12px;
   font-weight: 500;
   color: var(--ink);

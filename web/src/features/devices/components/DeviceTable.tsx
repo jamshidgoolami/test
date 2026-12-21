@@ -156,33 +156,34 @@ export function DeviceTable({
                       <>
                         <button
                           type="button"
-                          className={`btn-xs ${livePing.has(d.id) ? 'btn-soft' : 'btn-ghost'}`}
+                          className={`btn-xs btn-icon ${livePing.has(d.id) ? 'btn-soft' : 'btn-ghost'}`}
                           title="پینگ زنده (هر ثانیه)"
+                          aria-label="پینگ زنده"
                           onClick={() => livePing.toggle({ id: d.id, name: d.name, ip: d.ip, status: d.status })}
                         >
-                          <Activity size={13} />
+                          <Activity size={14} />
                         </button>
-                        <button type="button" className="btn-ghost btn-xs" title="Ping" onClick={() => onPing(d)}>
-                          <Wifi size={13} />
+                        <button type="button" className="btn-ghost btn-xs btn-icon" title="Ping" aria-label="Ping" onClick={() => onPing(d)}>
+                          <Wifi size={14} />
                         </button>
                       </>
                     ) : null}
                     <button
                       type="button"
-                      className="btn-ghost btn-xs"
+                      className="btn-ghost btn-xs btn-icon"
                       title={`بازکردن ${d.ip} در تب جدید`}
                       aria-label={`بازکردن آدرس ${d.ip} در تب جدید`}
                       onClick={() => openDeviceAddress(d)}
                     >
-                      <ExternalLink size={13} />
+                      <ExternalLink size={14} />
                     </button>
                     {canWrite ? (
                       <>
-                        <button type="button" className="btn-ghost btn-xs" title="ویرایش" onClick={() => onEdit(d)}>
-                          <Edit3 size={13} />
+                        <button type="button" className="btn-ghost btn-xs btn-icon" title="ویرایش" aria-label="ویرایش" onClick={() => onEdit(d)}>
+                          <Edit3 size={14} />
                         </button>
-                        <button type="button" className="btn-ghost btn-xs" title="حذف" onClick={() => onDelete(d)}>
-                          <Trash2 size={13} />
+                        <button type="button" className="btn-ghost btn-xs btn-icon hover:!border-red-200 hover:!bg-red-50 hover:!text-danger" title="حذف" aria-label="حذف" onClick={() => onDelete(d)}>
+                          <Trash2 size={14} />
                         </button>
                       </>
                     ) : null}

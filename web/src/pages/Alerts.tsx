@@ -149,7 +149,7 @@ export default function Alerts() {
         <StatCard label="تجهیزات پرقطعی" value={top ? fmtNumber(top.items?.length ?? 0) : '—'} hint="دارای قطعی در ۷ روز گذشته" tone="brand" icon={<TrendingDown size={20} />} />
       </div>
 
-      <Card padded={false} className="p-2">
+      <Card padded={false} className="p-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <Tabs
             value={section}
@@ -177,7 +177,7 @@ export default function Alerts() {
       {section === 'alerts' ? (
         <>
           <Card padded={false} className="p-4">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Tabs
                 value={status}
                 onChange={setStatus}
@@ -637,12 +637,16 @@ function AlertRow({
   const sev = SEVERITY_META[alert.severity] ?? SEVERITY_META.info;
   const statusLabel: Record<string, string> = { active: 'فعال', acknowledged: 'بررسی‌شده', resolved: 'رفع‌شده', suppressed: 'سکوت‌شده' };
   return (
-    <div className={`card p-4 transition-all ${selected ? 'ring-2 ring-brand-400/60' : ''}`}>
+    <div
+      className={`card p-4 transition-all duration-200 hover:border-ink-300/70 hover:shadow-soft ${
+        selected ? 'ring-2 ring-brand-400/60' : ''
+      }`}
+    >
       <div className="flex items-start gap-3">
         {canOperate ? (
-          <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} className="mt-1 accent-brand-600" />
+          <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} className="mt-1.5 accent-brand-600" />
         ) : null}
-        <span className={`mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-soft border ${sev.bg} ${sev.border} ${sev.text}`}>
+        <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border ${sev.bg} ${sev.border} ${sev.text}`}>
           {alert.kind === 'recovery' ? <ShieldCheck size={15} /> : alert.severity === 'info' ? <Info size={15} /> : <TriangleAlert size={15} />}
         </span>
         <div className="min-w-0 flex-1">
@@ -690,8 +694,14 @@ function AlertRow({
                 رفع شد
               </button>
             ) : null}
-            <button type="button" className="btn-ghost btn-xs" onClick={onDelete}>
-              <Trash2 size={13} />
+            <button
+              type="button"
+              className="btn-ghost btn-xs btn-icon hover:!border-red-200 hover:!bg-red-50 hover:!text-danger"
+              onClick={onDelete}
+              title="حذف هشدار"
+              aria-label="حذف هشدار"
+            >
+              <Trash2 size={14} />
             </button>
           </div>
         ) : null}

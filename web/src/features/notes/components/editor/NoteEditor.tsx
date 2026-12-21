@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor, type JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { Extension } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
@@ -25,7 +28,7 @@ import {
   Table2,
   Underline as UnderlineIcon,
 } from 'lucide-react';
-import { NegarTable, NegarTableCell, NegarTableHeader, NegarTableRow, parseTabularText, pasteTableData } from './extensions/table';
+import { NegarTable, NegarTableCell, NegarTableHeader, NegarTableRow, TABLE_CELL_MIN_WIDTH, parseTabularText, pasteTableData } from './extensions/table';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { InternalLink } from './extensions/internal-link';
 import { TextDirection } from './extensions/text-direction';
@@ -42,7 +45,50 @@ interface NoteEditorProps {
   onDirty: () => void;
   onInternalLinkClick: (noteId: string, missing: boolean) => void;
   onStats?: (stats: { words: number; minutes: number }) => void;
+  searchQuery?: string;
+  searchNonce?: number;
 }
+
+const searchHighlightKey = new PluginKey<{ query: string; decorations: DecorationSet }>('searchHighlight');
+
+/** Highlights every match of the active tree search query inside the document. */
+const SearchHighlight = Extension.create({
+  name: 'searchHighlight',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: searchHighlightKey,
+        state: {
+          init: () => ({ query: '', decorations: DecorationSet.empty }),
+          apply(tr, value, _oldState, newState) {
+            const meta = tr.getMeta(searchHighlightKey) as { query?: string } | undefined;
+            const query = (meta?.query ?? value.query).trim();
+            if (!query) return { query: '', decorations: DecorationSet.empty };
+            const needle = query.toLocaleLowerCase('fa');
+            const decorations: Decoration[] = [];
+            newState.doc.descendants((node, pos) => {
+              if (!node.isText || !node.text) return;
+              const lower = node.text.toLocaleLowerCase('fa');
+              let index = lower.indexOf(needle);
+              while (index !== -1) {
+                decorations.push(
+                  Decoration.inline(pos + index, pos + index + needle.length, { class: 'search-hit' }),
+                );
+                index = lower.indexOf(needle, index + needle.length);
+              }
+            });
+            return { query, decorations: DecorationSet.create(newState.doc, decorations) };
+          },
+        },
+        props: {
+          decorations(state) {
+            return searchHighlightKey.getState(state)?.decorations ?? DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
 
 interface SlashState {
   query: string;
@@ -112,6 +158,8 @@ export function NoteEditor({
   onDirty,
   onInternalLinkClick,
   onStats,
+  searchQuery = '',
+  searchNonce = 0,
 }: NoteEditorProps) {
   const { t, dir } = useI18n();
   const modeRef = useRef<EditorMode>(mode);
@@ -239,6 +287,7 @@ export function NoteEditor({
       NegarTable.configure({
         resizable: true,
         allowTableNodeSelection: true,
+        cellMinWidth: TABLE_CELL_MIN_WIDTH,
         HTMLAttributes: { class: 'tiptap-table' },
       }),
       NegarTableRow,
@@ -249,6 +298,7 @@ export function NoteEditor({
       }),
       InternalLink,
       TextDirection,
+      SearchHighlight,
     ],
     editorProps: {
       attributes: {
@@ -538,6 +588,18 @@ export function NoteEditor({
       setSlash(null);
     }
   }, [editor, mode]);
+
+  // Apply the tree search highlight and scroll to the first match.
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dispatch(editor.state.tr.setMeta(searchHighlightKey, { query: searchQuery ?? '' }));
+    if (!searchQuery?.trim()) return;
+    const timer = window.setTimeout(() => {
+      const hit = document.querySelector('.note-editor .ProseMirror .search-hit');
+      hit?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [editor, searchQuery, searchNonce, initialContent, initialHtml]);
 
   // Hide the floating toolbar while the editor body scrolls.
   useEffect(() => {

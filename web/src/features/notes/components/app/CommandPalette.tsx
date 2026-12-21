@@ -19,8 +19,8 @@ import {
   Languages,
 } from 'lucide-react';
 import { Modal } from '@/features/notes/components/ui/Modal';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { inputClass } from '@/features/notes/components/ui/Button';
-import type { AppDialogKind } from './TopBar';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useNoteActions } from '@/features/notes/hooks/use-note-actions';
 import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
@@ -44,7 +44,7 @@ interface PaletteItem {
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onOpenDialog: (dialog: AppDialogKind) => void;
+  onOpenDialog: (dialog: string) => void;
 }
 
 export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPaletteProps) {
@@ -219,9 +219,15 @@ export function CommandPalette({ open, onOpenChange, onOpenDialog }: CommandPale
     const noteItems: PaletteItem[] = (snapshot?.notes ?? []).map((note) => ({
       id: `note:${note.id}`,
       section: t('paletteNotes'),
-      label: `${note.icon ? `${note.icon} ` : ''}${note.title || t('untitled')}`,
+      label: note.title || t('untitled'),
       hint: note.pinned ? t('pinnedSection') : note.favorite ? t('noteFavorite') : undefined,
-      icon: note.dailyDate ? <CalendarDays className="h-4 w-4 text-primary" /> : <FileText className="h-4 w-4 text-muted" />,
+      icon: note.icon ? (
+        <NoteIcon icon={note.icon} size="sm" />
+      ) : note.dailyDate ? (
+        <CalendarDays className="h-4 w-4 text-primary" />
+      ) : (
+        <FileText className="h-4 w-4 text-muted" />
+      ),
       run: closeAnd(() => {
         useUiStore.getState().openNote(note.id);
         useUiStore.getState().setMobilePanel('none');

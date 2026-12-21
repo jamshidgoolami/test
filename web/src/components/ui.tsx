@@ -38,19 +38,19 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={`flex items-start justify-between gap-3 ${className}`}>
-      <div className="flex items-start gap-3 min-w-0">
+    <div className={`flex flex-wrap items-start justify-between gap-x-3 gap-y-2 ${className}`}>
+      <div className="flex min-w-[11rem] flex-1 items-start gap-3">
         {icon ? (
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-soft bg-brand-50 text-accent border border-brand-100">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-50 to-brand-100/70 text-brand-600 shadow-[inset_0_0_0_1px_rgb(var(--nw-brand-200)/0.55)]">
             {icon}
           </span>
         ) : null}
         <div className="min-w-0">
-          <h3 className="text-[15px] font-semibold text-ink-800 truncate">{title}</h3>
-          {subtitle ? <p className="text-xs text-ink-500 mt-0.5">{subtitle}</p> : null}
+          <h3 className="truncate text-[15px] font-semibold tracking-tight text-ink-800">{title}</h3>
+          {subtitle ? <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{subtitle}</p> : null}
         </div>
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="max-w-full shrink-0">{action}</div> : null}
     </div>
   );
 }
@@ -87,22 +87,44 @@ export function StatCard({
       onClick={onClick}
       disabled={!onClick}
       style={{ animationDelay: `${delay}ms` }}
-      className={`card animate-fade-up p-4 text-right w-full h-full transition-all duration-300 ${
-        onClick ? 'hover:-translate-y-0.5 hover:shadow-pop cursor-pointer' : 'cursor-default'
+      className={`card group relative overflow-hidden p-4 text-right w-full h-full transition-all duration-300 ${
+        onClick ? 'hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-pop cursor-pointer' : 'cursor-default'
       }`}
     >
-      <div className="flex items-center justify-between gap-3">
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b opacity-60 transition-opacity duration-300 ${
+          onClick ? 'group-hover:opacity-100' : ''
+        } ${
+          tone === 'emerald'
+            ? 'from-emerald-50/80 to-transparent'
+            : tone === 'sun'
+              ? 'from-sun-50/80 to-transparent'
+              : tone === 'red'
+                ? 'from-red-50/80 to-transparent'
+                : tone === 'violet'
+                  ? 'from-violet-50/80 to-transparent'
+                  : tone === 'ink'
+                    ? 'from-ink-100/60 to-transparent'
+                    : 'from-brand-50/80 to-transparent'
+        }`}
+      />
+      <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs text-ink-500 truncate">{label}</p>
-          <p className="mt-1.5 text-2xl font-bold text-ink-800 num">{value}</p>
+          <p className="text-[12px] font-medium leading-snug text-ink-500">{label}</p>
+          <p className="num mt-1.5 text-[26px] font-bold leading-none tracking-tight text-ink-900">{value}</p>
           {hint ? (
-            <p className="mt-1 text-[11px] text-ink-400 truncate" title={typeof hint === 'string' ? hint : undefined}>
+            <p className="mt-2 text-[11px] leading-snug text-ink-400" title={typeof hint === 'string' ? hint : undefined}>
               {hint}
             </p>
           ) : null}
         </div>
         {icon ? (
-          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-soft border ${tones[tone]}`}>{icon}</span>
+          <span
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_rgb(255_255_255/0.5)] ${tones[tone]}`}
+          >
+            {icon}
+          </span>
         ) : null}
       </div>
     </button>
@@ -329,7 +351,7 @@ export function Modal({
   // وسط صفحه است.
   return createPortal(
     <div
-      className={`fixed inset-0 flex items-center justify-center overflow-y-auto bg-scrim/30 p-4 sm:p-6 ${elevated ? 'z-[1300]' : 'z-[1000]'}`}
+      className={`fixed inset-0 flex items-center justify-center overflow-y-auto bg-scrim/35 p-4 backdrop-blur-[3px] sm:p-6 ${elevated ? 'z-[1300]' : 'z-[1000]'}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -338,14 +360,14 @@ export function Modal({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`relative my-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden ${widths[size]} animate-fade-up rounded-card bg-surface shadow-pop border border-ink-200`}
+        className={`relative my-auto flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden ${widths[size]} animate-fade-up rounded-card border border-ink-200/80 bg-surface shadow-pop`}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-ink-100 p-5">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-ink-100 bg-gradient-to-b from-ink-50/70 to-transparent p-5">
           <div className="min-w-0">
-            <h3 id={titleId} className="text-base font-semibold text-ink-800 truncate">{title}</h3>
-            {subtitle ? <p className="text-xs text-ink-500 mt-1">{subtitle}</p> : null}
+            <h3 id={titleId} className="truncate text-base font-semibold tracking-tight text-ink-800">{title}</h3>
+            {subtitle ? <p className="mt-1 text-xs leading-relaxed text-ink-500">{subtitle}</p> : null}
           </div>
-          <button type="button" onClick={onClose} className="btn-ghost btn-xs shrink-0" aria-label="بستن">
+          <button type="button" onClick={onClose} className="btn-ghost btn-xs btn-icon shrink-0" aria-label="بستن">
             <X size={15} />
           </button>
         </div>
@@ -437,13 +459,13 @@ export function Toggle({
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-pill transition-colors duration-200 ${
-          checked ? 'bg-brand-500' : 'bg-ink-200'
+          checked ? 'bg-brand-500 shadow-[inset_0_1px_2px_rgb(15_23_42/0.2)]' : 'bg-ink-200 shadow-[inset_0_1px_2px_rgb(15_23_42/0.06)]'
         }`}
         aria-pressed={checked}
         aria-label={label ?? 'تغییر وضعیت'}
       >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-all duration-200 ${
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_3px_rgb(15_23_42/0.28)] transition-all duration-200 ${
             checked ? 'right-0.5' : 'right-[22px]'
           }`}
         />
@@ -486,7 +508,7 @@ export function Tabs<T extends string>({
       ref={listRef}
       role="tablist"
       aria-label="انتخاب بخش"
-      className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-soft bg-ink-100/70 p-1 ${className}`}
+      className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-ink-100/70 p-1 ring-1 ring-inset ring-ink-200/40 ${className}`}
     >
       {tabs.map((t, index) => (
         <button
@@ -505,9 +527,13 @@ export function Tabs<T extends string>({
               else move((index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length);
             }
           }}
-          className={`inline-flex items-center gap-1.5 rounded-xl font-medium transition-all duration-200 ${
+          className={`inline-flex items-center gap-1.5 rounded-lg font-medium transition-all duration-200 ${
             size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-[13px]'
-          } ${value === t.value ? 'bg-surface text-accent shadow-soft' : 'text-ink-500 hover:text-ink-700'}`}
+          } ${
+            value === t.value
+              ? 'bg-surface text-accent shadow-[0_1px_2px_rgb(15_23_42/0.06),inset_0_0_0_1px_rgb(var(--nw-brand-200)/0.45)]'
+              : 'text-ink-500 hover:bg-surface/50 hover:text-ink-700'
+          }`}
         >
           {t.icon}
           {t.label}
@@ -561,13 +587,15 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={`flex flex-col items-center justify-center gap-3 rounded-card border border-dashed border-ink-200 bg-surface/60 px-6 py-14 text-center ${className}`}>
-      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-500 border border-brand-100">
+    <div
+      className={`flex flex-col items-center justify-center gap-3 rounded-card border border-dashed border-ink-200 bg-gradient-to-b from-surface/80 to-ink-50/50 px-6 py-14 text-center ${className}`}
+    >
+      <span className="grid h-12 w-12 place-items-center rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 to-surface text-brand-500 shadow-soft">
         {icon ?? <Inbox size={22} />}
       </span>
       <div>
-        <p className="text-sm font-semibold text-ink-700">{title}</p>
-        {description ? <p className="mt-1 text-xs text-ink-500 max-w-md">{description}</p> : null}
+        <p className="text-sm font-semibold text-ink-800">{title}</p>
+        {description ? <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-ink-500">{description}</p> : null}
       </div>
       {action}
     </div>
@@ -630,7 +658,9 @@ export function Pagination({
             type="button"
             onClick={() => onPage(n)}
             className={`num h-8 w-8 rounded-xl text-xs font-medium transition ${
-              n === page ? 'bg-brand-500 text-white shadow-glow' : 'bg-surface text-ink-600 border border-ink-200 hover:border-brand-200'
+              n === page
+                ? 'border border-brand-500 bg-brand-500 text-white shadow-glow'
+                : 'border border-ink-200 bg-surface text-ink-600 hover:border-brand-300 hover:text-accent'
             }`}
           >
             {n.toLocaleString('fa-IR')}

@@ -10,10 +10,10 @@ import {
   FileText,
   Keyboard,
   LayoutTemplate,
-  Search,
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/features/notes/components/ui/Button';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useNoteActions } from '@/features/notes/hooks/use-note-actions';
 import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
@@ -116,10 +116,6 @@ export function Welcome({ onOpenDialog }: WelcomeProps) {
                 </Button>
               </>
             ) : null}
-            <Button variant="ghost" size="md" onClick={() => onOpenDialog('search')}>
-              <Search className="h-4 w-4 text-primary" aria-hidden />
-              {t('welcomeQuickSearch')}
-            </Button>
           </div>
         </div>
 
@@ -143,7 +139,7 @@ export function Welcome({ onOpenDialog }: WelcomeProps) {
                       className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start transition-colors hover:bg-surface-2"
                     >
                       {note.icon ? (
-                        <span className="text-[15px] leading-none">{note.icon}</span>
+                        <NoteIcon icon={note.icon} size="sm" />
                       ) : note.dailyDate ? (
                         <CalendarDays className="h-4 w-4 shrink-0 text-primary" aria-hidden />
                       ) : (

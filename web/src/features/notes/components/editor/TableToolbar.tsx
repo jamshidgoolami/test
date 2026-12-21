@@ -9,12 +9,17 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUpToLine,
+  ChevronsDown,
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronsUp,
   ClipboardCopy,
   Columns3,
+  Eraser,
   Merge,
   Minus,
+  MoveHorizontal,
   PaintBucket,
-  Palette,
   Rows3,
   Split,
   TableProperties,
@@ -22,13 +27,26 @@ import {
 } from 'lucide-react';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { Tip } from '@/features/notes/components/ui/Tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/features/notes/components/ui/Dropdown';
 import { toast } from '@/features/notes/stores/toast-store';
+import { cn } from '@/features/notes/lib/utils';
 import {
   changeRowHeight,
+  clearCellFormatting,
   copyCurrentTable,
+  moveCurrentColumn,
+  moveCurrentRow,
   resetRowHeight,
+  resetTableWidths,
   TABLE_CELL_BACKGROUNDS,
   TABLE_TEXT_COLORS,
+  tableHeaderState,
 } from './extensions/table';
 
 interface TableToolbarProps {
@@ -56,13 +74,100 @@ function Btn({
         aria-pressed={active ? true : undefined}
         disabled={disabled}
         onClick={onClick}
-        className={`flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-[12.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:opacity-35 ${
-          active ? 'bg-primary-soft text-primary-strong' : 'text-ink/80 hover:bg-surface hover:text-ink'
-        }`}
+        className={cn(
+          'flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-[12.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:opacity-35',
+          active ? 'bg-primary-soft text-primary-strong' : 'text-ink/80 hover:bg-surface hover:text-ink',
+        )}
       >
         {children}
       </button>
     </Tip>
+  );
+}
+
+function Group({ children, label }: { children: React.ReactNode; label?: string }) {
+  return (
+    <span
+      className="flex items-center gap-0.5 rounded-lg bg-surface/70 p-0.5"
+      role="group"
+      aria-label={label}
+    >
+      {children}
+    </span>
+  );
+}
+
+function ColorMenu({
+  editor,
+  label,
+  attribute,
+  value,
+  options,
+  trigger,
+}: {
+  editor: Editor;
+  label: string;
+  attribute: 'backgroundColor' | 'textColor';
+  value: string | null;
+  options: Array<{ value: string | null; labelKey: Parameters<ReturnType<typeof useI18n>['t']>[0] }>;
+  trigger: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <DropdownMenu modal={false}>
+      <Tip label={label}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={label}
+            className="flex h-7 min-w-7 items-center justify-center gap-1 rounded-md px-1.5 text-ink/80 transition hover:bg-surface hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 data-[state=open]:bg-surface data-[state=open]:text-ink"
+          >
+            {trigger}
+          </button>
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent
+        align="start"
+        className="w-48"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          editor.commands.focus();
+        }}
+      >
+        <DropdownMenuLabel>{label}</DropdownMenuLabel>
+        {options.map((option) => (
+          <DropdownMenuItem
+            key={option.value ?? 'default'}
+            selected={value === option.value}
+            icon={
+              attribute === 'backgroundColor' ? (
+                <span
+                  data-swatch-bg={option.value ?? 'none'}
+                  className={cn(
+                    'block h-4 w-4 rounded border border-line',
+                    !option.value && 'bg-transparent',
+                  )}
+                  style={option.value ? { backgroundColor: option.value } : undefined}
+                />
+              ) : (
+                <span
+                  data-swatch-text={option.value ?? 'default'}
+                  className="block text-[13px] font-extrabold leading-none"
+                  style={{ color: option.value ?? 'var(--ink)' }}
+                >
+                  A
+                </span>
+              )
+            }
+            onSelect={() => {
+              editor.chain().focus().setCellAttribute(attribute, option.value).run();
+            }}
+          >
+            {t(option.labelKey)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -71,14 +176,21 @@ export function TableToolbar({ editor }: TableToolbarProps) {
   const cellAttrs = editor.getAttributes('tableCell');
   const headerAttrs = editor.getAttributes('tableHeader');
   const align = String(cellAttrs.textAlign ?? headerAttrs.textAlign ?? '');
-  const bg = String(cellAttrs.backgroundColor ?? headerAttrs.backgroundColor ?? '');
-  const color = String(cellAttrs.textColor ?? headerAttrs.textColor ?? '');
+  const bg = (cellAttrs.backgroundColor ?? headerAttrs.backgroundColor ?? null) as string | null;
+  const color = (cellAttrs.textColor ?? headerAttrs.textColor ?? null) as string | null;
   const canMerge = editor.can().mergeCells();
   const canSplit = editor.can().splitCell();
+  const headerState = tableHeaderState(editor);
+  const rowIsHeader = headerState?.row ?? false;
+  const colIsHeader = headerState?.column ?? false;
+  const canMoveRowUp = Boolean(headerState && headerState.rowIndex > 0);
+  const canMoveRowDown = Boolean(headerState && headerState.rowIndex < headerState.rowCount - 1);
+  const canMoveColBefore = Boolean(headerState && headerState.colIndex > 0);
+  const canMoveColAfter = Boolean(headerState && headerState.colIndex < headerState.colCount - 1);
 
   return (
     <div
-      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-primary/20 bg-primary-soft/30 px-2 py-1.5"
+      className="table-tools flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-primary/20 bg-primary-soft/30 px-2 py-1.5"
       role="toolbar"
       aria-label={t('tableTools')}
     >
@@ -87,7 +199,7 @@ export function TableToolbar({ editor }: TableToolbarProps) {
         {t('tableTools')}
       </span>
 
-      <span className="flex items-center gap-0.5 rounded-lg bg-surface/70 p-0.5">
+      <Group label={t('tableTools')}>
         <Btn label={t('tableAddRowAbove')} onClick={() => editor.chain().focus().addRowBefore().run()}>
           <ArrowUpToLine className="h-3.5 w-3.5" aria-hidden />
           <Rows3 className="h-3 w-3 opacity-60" aria-hidden />
@@ -114,9 +226,42 @@ export function TableToolbar({ editor }: TableToolbarProps) {
           <Columns3 className="h-3.5 w-3.5" aria-hidden />
           <Minus className="h-3 w-3 text-danger" aria-hidden />
         </Btn>
-      </span>
+      </Group>
 
-      <span className="flex items-center gap-0.5 rounded-lg bg-surface/70 p-0.5">
+      <Group label={t('tableTools')}>
+        <Btn
+          label={t('tableMoveRowUp')}
+          disabled={!canMoveRowUp}
+          onClick={() => moveCurrentRow(editor, -1)}
+        >
+          <ChevronsUp className="h-3.5 w-3.5" aria-hidden />
+        </Btn>
+        <Btn
+          label={t('tableMoveRowDown')}
+          disabled={!canMoveRowDown}
+          onClick={() => moveCurrentRow(editor, 1)}
+        >
+          <ChevronsDown className="h-3.5 w-3.5" aria-hidden />
+        </Btn>
+        <Btn
+          label={t('tableMoveColBefore')}
+          disabled={!canMoveColBefore}
+          onClick={() => moveCurrentColumn(editor, -1)}
+        >
+          <ChevronsRight className="h-3.5 w-3.5 rtl:block ltr:hidden" aria-hidden />
+          <ChevronsLeft className="h-3.5 w-3.5 hidden ltr:block" aria-hidden />
+        </Btn>
+        <Btn
+          label={t('tableMoveColAfter')}
+          disabled={!canMoveColAfter}
+          onClick={() => moveCurrentColumn(editor, 1)}
+        >
+          <ChevronsLeft className="h-3.5 w-3.5 rtl:block ltr:hidden" aria-hidden />
+          <ChevronsRight className="h-3.5 w-3.5 hidden ltr:block" aria-hidden />
+        </Btn>
+      </Group>
+
+      <Group label={t('tableTools')}>
         <Btn label={t('tableMerge')} disabled={!canMerge} onClick={() => editor.chain().focus().mergeCells().run()}>
           <Merge className="h-3.5 w-3.5" aria-hidden />
         </Btn>
@@ -125,14 +270,21 @@ export function TableToolbar({ editor }: TableToolbarProps) {
         </Btn>
         <Btn
           label={t('tableHeaderRow')}
-          active={editor.isActive('tableHeader')}
+          active={rowIsHeader}
           onClick={() => editor.chain().focus().toggleHeaderRow().run()}
         >
           <span className="text-[12px] font-bold">H</span>
         </Btn>
-      </span>
+        <Btn
+          label={t('tableHeaderColumn')}
+          active={colIsHeader}
+          onClick={() => editor.chain().focus().toggleHeaderColumn().run()}
+        >
+          <span className="text-[12px] font-bold">V</span>
+        </Btn>
+      </Group>
 
-      <span className="flex items-center gap-0.5 rounded-lg bg-surface/70 p-0.5">
+      <Group label={t('tableTools')}>
         <Btn label={t('tableRowHeightDown')} onClick={() => changeRowHeight(editor, -12)}>
           <span className="text-[12px] font-bold leading-none">↕−</span>
         </Btn>
@@ -142,71 +294,74 @@ export function TableToolbar({ editor }: TableToolbarProps) {
         <Btn label={t('tableRowHeightReset')} onClick={() => resetRowHeight(editor)}>
           <span className="text-[11px] font-semibold leading-none">auto</span>
         </Btn>
-      </span>
+      </Group>
 
-      <span className="flex items-center gap-0.5 rounded-lg bg-surface/70 p-0.5" role="group">
-        <Btn label={t('tableAlignStart')} active={align === 'start'} onClick={() => editor.chain().focus().setCellAttribute('textAlign', 'start').run()}>
+      <Group label={t('tableTools')}>
+        <Btn
+          label={t('tableAlignStart')}
+          active={align === 'start'}
+          onClick={() => editor.chain().focus().setCellAttribute('textAlign', 'start').run()}
+        >
           <AlignStartHorizontal className="h-3.5 w-3.5" aria-hidden />
         </Btn>
-        <Btn label={t('tableAlignCenter')} active={align === 'center'} onClick={() => editor.chain().focus().setCellAttribute('textAlign', 'center').run()}>
+        <Btn
+          label={t('tableAlignCenter')}
+          active={align === 'center'}
+          onClick={() => editor.chain().focus().setCellAttribute('textAlign', 'center').run()}
+        >
           <AlignCenter className="h-3.5 w-3.5" aria-hidden />
         </Btn>
-        <Btn label={t('tableAlignEnd')} active={align === 'end' || align === 'right' || align === 'left'} onClick={() => editor.chain().focus().setCellAttribute('textAlign', 'end').run()}>
+        <Btn
+          label={t('tableAlignEnd')}
+          active={align === 'end' || align === 'right' || align === 'left'}
+          onClick={() => editor.chain().focus().setCellAttribute('textAlign', 'end').run()}
+        >
           <AlignEndHorizontal className="h-3.5 w-3.5" aria-hidden />
         </Btn>
-      </span>
+        <Btn label={t('tableClearCells')} onClick={() => clearCellFormatting(editor)}>
+          <Eraser className="h-3.5 w-3.5" aria-hidden />
+        </Btn>
+      </Group>
 
-      <span className="flex items-center gap-1 rounded-lg bg-surface/70 px-1.5 py-1">
-        <Tip label={t('tableBgColor')}>
-          <span className="flex items-center text-muted" aria-hidden>
-            <PaintBucket className="h-3.5 w-3.5" />
-          </span>
-        </Tip>
-        {TABLE_CELL_BACKGROUNDS.map((option) => (
-          <button
-            key={option.value ?? 'none'}
-            type="button"
-            aria-label={`${t('tableBgColor')}: ${option.label}`}
-            title={option.label}
-            aria-pressed={bg === option.value}
-            onClick={() => editor.chain().focus().setCellAttribute('backgroundColor', option.value).run()}
-            className={`relative h-4.5 w-4.5 rounded-md border transition ${
-              bg === option.value ? 'border-primary ring-2 ring-primary/25' : 'border-line hover:scale-110'
-            }`}
-            style={{ backgroundColor: option.value ?? 'transparent' }}
-          >
-            {option.value === null ? (
-              <span className="absolute inset-0 flex items-center justify-center text-[11px] text-muted">/</span>
-            ) : null}
-          </button>
-        ))}
-      </span>
+      <Group label={t('tableTools')}>
+        <ColorMenu
+          editor={editor}
+          label={t('tableBgColor')}
+          attribute="backgroundColor"
+          value={bg}
+          options={TABLE_CELL_BACKGROUNDS}
+          trigger={
+            <>
+              <PaintBucket className="h-3.5 w-3.5" aria-hidden />
+              <span
+                data-swatch-bg={bg ?? 'none'}
+                className={cn('block h-3 w-3 rounded border border-line', !bg && 'bg-transparent')}
+                style={bg ? { backgroundColor: bg } : undefined}
+              />
+            </>
+          }
+        />
+        <ColorMenu
+          editor={editor}
+          label={t('tableTextColor')}
+          attribute="textColor"
+          value={color}
+          options={TABLE_TEXT_COLORS}
+          trigger={
+            <>
+              <span
+                data-swatch-text={color ?? 'default'}
+                className="text-[13px] font-extrabold leading-none"
+                style={{ color: color ?? 'var(--ink)' }}
+              >
+                A
+              </span>
+            </>
+          }
+        />
+      </Group>
 
-      <span className="flex items-center gap-1 rounded-lg bg-surface/70 px-1.5 py-1">
-        <Tip label={t('tableTextColor')}>
-          <span className="flex items-center text-muted" aria-hidden>
-            <Palette className="h-3.5 w-3.5" />
-          </span>
-        </Tip>
-        {TABLE_TEXT_COLORS.map((option) => (
-          <button
-            key={option.value ?? 'default'}
-            type="button"
-            aria-label={`${t('tableTextColor')}: ${option.label}`}
-            title={option.label}
-            aria-pressed={color === option.value}
-            onClick={() => editor.chain().focus().setCellAttribute('textColor', option.value).run()}
-            className={`flex h-4.5 w-4.5 items-center justify-center rounded-md border text-[12.5px] font-extrabold leading-none transition ${
-              color === option.value ? 'border-primary ring-2 ring-primary/25' : 'border-line hover:scale-110'
-            }`}
-            style={{ color: option.value ?? 'var(--ink)' }}
-          >
-            A
-          </button>
-        ))}
-      </span>
-
-      <span className="flex items-center gap-0.5 rounded-lg bg-surface/70 p-0.5">
+      <Group label={t('tableTools')}>
         <Btn
           label={t('tableCopy')}
           onClick={() => {
@@ -218,10 +373,18 @@ export function TableToolbar({ editor }: TableToolbarProps) {
         >
           <ClipboardCopy className="h-3.5 w-3.5" aria-hidden />
         </Btn>
+        <Btn
+          label={t('tableResetWidths')}
+          onClick={() => {
+            if (resetTableWidths(editor)) toast.success(t('tableWidthsReset'));
+          }}
+        >
+          <MoveHorizontal className="h-3.5 w-3.5" aria-hidden />
+        </Btn>
         <Btn label={t('tableDelete')} onClick={() => editor.chain().focus().deleteTable().run()}>
           <Trash2 className="h-3.5 w-3.5 text-danger" aria-hidden />
         </Btn>
-      </span>
+      </Group>
     </div>
   );
 }

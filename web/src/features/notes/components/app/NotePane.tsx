@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import {
   AlertCircle,
@@ -9,8 +9,6 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock3,
   FileCode2,
   Focus,
@@ -26,7 +24,9 @@ import {
 } from 'lucide-react';
 import { Button } from '@/features/notes/components/ui/Button';
 import { Tip } from '@/features/notes/components/ui/Tooltip';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { NoteEditor } from '@/features/notes/components/editor/NoteEditor';
+import { TableToolbar } from '@/features/notes/components/editor/TableToolbar';
 import { Toolbar, type EditorDialogKind } from '@/features/notes/components/editor/Toolbar';
 import { ImageDialog, InternalLinkDialog, LinkDialog } from '@/features/notes/components/editor/EditorDialogs';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
@@ -66,6 +66,27 @@ function statsFor(text: string): { words: number; minutes: number } {
   return { words, minutes: words === 0 ? 0 : Math.max(1, Math.ceil(words / 200)) };
 }
 
+/** Table tools live on their own full-width row so they never squeeze the main toolbar. */
+function TableToolsRow({ editor }: { editor: Editor | null }) {
+  const [, force] = useReducer((value: number) => value + 1, 0);
+  useEffect(() => {
+    if (!editor) return;
+    const handler = () => force();
+    editor.on('transaction', handler);
+    editor.on('selectionUpdate', handler);
+    return () => {
+      editor.off('transaction', handler);
+      editor.off('selectionUpdate', handler);
+    };
+  }, [editor]);
+  if (!editor || !editor.isActive('table')) return null;
+  return (
+    <div className="no-print shrink-0 px-2 pt-1.5 sm:px-3">
+      <TableToolbar editor={editor} />
+    </div>
+  );
+}
+
 interface SaveOptions {
   force?: boolean;
   keepalive?: boolean;
@@ -78,7 +99,7 @@ interface NotePaneProps {
 }
 
 export function NotePane({ noteId, active }: NotePaneProps) {
-  const { t, locale, calendar, isRtl } = useI18n();
+  const { t, locale, calendar } = useI18n();
   const canWrite = useCanWriteNotes();
   const snapshot = useWorkspaceStore((state) => state.snapshot);
   const folders = snapshot?.folders ?? [];
@@ -88,6 +109,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const toggleFocusMode = useUiStore((state) => state.toggleFocusMode);
   const typewriterMode = useUiStore((state) => state.typewriterMode);
   const toggleTypewriter = useUiStore((state) => state.toggleTypewriter);
+  const searchTarget = useUiStore((state) => state.searchTarget);
 
   const settings = useWorkspaceStore((state) => state.snapshot?.settings ?? null);
   const settingsRef = useRef(settings);
@@ -115,6 +137,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const [tocItems, setTocItems] = useState<Array<{ level: number; text: string; pos: number }>>([]);
   const [stats, setStats] = useState({ words: 0, minutes: 0 });
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sourceRef = useRef<HTMLTextAreaElement | null>(null);
 
   const editorRef = useRef<Editor | null>(null);
   const noteRef = useRef<NoteDetailDTO | null>(null);
@@ -777,6 +800,25 @@ export function NotePane({ noteId, active }: NotePaneProps) {
     useUiStore.getState().closeTab(noteId);
   };
 
+  // Source mode: select and scroll to the first search match in the Markdown textarea.
+  useEffect(() => {
+    if (!active || viewMode !== 'source' || !searchTarget || searchTarget.noteId !== noteId) return;
+    const needle = searchTarget.query.trim().toLocaleLowerCase('fa');
+    if (!needle) return;
+    const text = sourceMarkdownRef.current;
+    const index = text.toLocaleLowerCase('fa').indexOf(needle);
+    if (index < 0) return;
+    const timer = window.setTimeout(() => {
+      const element = sourceRef.current;
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(index, index + needle.length);
+      const line = text.slice(0, index).split('\n').length - 1;
+      element.scrollTop = Math.max(0, line * 24 - element.clientHeight / 3);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [active, viewMode, searchTarget, noteId, sourceMarkdown]);
+
   /* ------------------------------- render -------------------------------- */
 
   if (loading && !note) {
@@ -833,7 +875,6 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const pathNames = folderPathNames(folders, note.folderId);
   const workspaceName = snapshot?.workspace.name ?? '';
   const breadcrumb = [workspaceName, ...pathNames].filter(Boolean);
-  const Chevron = isRtl ? ChevronLeft : ChevronRight;
 
   const statusMeta: Record<SaveStatus, { label: string; className: string; icon: React.ReactNode }> = {
     saved: {
@@ -865,150 +906,76 @@ export function NotePane({ noteId, active }: NotePaneProps) {
   const currentStatus = statusMeta[status];
 
   const modeButton = (value: EditorMode, label: string, icon: React.ReactNode) => (
-    <button
-      key={value}
-      type="button"
-      onClick={() => handleModeChange(value)}
-      aria-pressed={mode === value}
-      className={`flex h-7.5 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 ${
-        mode === value ? 'bg-surface text-primary-strong shadow-sm' : 'text-muted hover:text-ink'
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
+    <Tip key={value} label={label}>
+      <button
+        type="button"
+        onClick={() => handleModeChange(value)}
+        aria-label={label}
+        aria-pressed={mode === value}
+        className={cn(
+          'icon-btn icon-btn-sm',
+          mode === value ? 'bg-surface text-primary-strong shadow-sm' : 'text-muted',
+        )}
+      >
+        {icon}
+      </button>
+    </Tip>
   );
 
+  const activeSearchQuery = active && searchTarget?.noteId === noteId ? searchTarget.query : '';
+  const activeSearchNonce = active && searchTarget?.noteId === noteId ? searchTarget.nonce : 0;
+
   return (
-    <div className={cn('note-pane-shell flex h-full min-h-0 flex-col bg-surface', focusMode && 'py-2')}>
-      {/* Header */}
-      <div className="pane-header shrink-0 border-b border-line px-4 pt-3.5 sm:px-7">
-        {note.coverUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={note.coverUrl} alt={t('noteCover')} className="mb-3 h-28 w-full rounded-2xl object-cover shadow-sm sm:h-36" />
-        ) : null}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <nav className="flex min-w-0 flex-1 items-center gap-1 text-[12.5px] text-muted" aria-label={t('infoLocation')}>
-            {breadcrumb.map((name, index) => (
-              <span key={`${name}-${index}`} className="flex min-w-0 items-center gap-1">
-                {index > 0 ? <Chevron className="h-3 w-3 shrink-0 opacity-60" aria-hidden /> : null}
-                <span className={index === breadcrumb.length - 1 ? 'truncate font-medium text-ink/80' : 'truncate'}>
-                  {name}
-                </span>
-              </span>
-            ))}
-            {note.dailyDate ? (
-              <span className="ms-2 inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[12px] font-medium text-primary-strong">
-                <CalendarDays className="h-3 w-3" aria-hidden />
-                {formatDateOnly(`${note.dailyDate}T12:00:00.000Z`, locale, calendar)}
-              </span>
-            ) : null}
-          </nav>
+    <div className={cn('note-pane-shell relative flex h-full min-h-0 flex-col bg-surface', focusMode && 'py-2')}>
+      {/* Three compact capsules in one row: modes (start), tools (middle), actions (end). */}
+      <div className="no-print flex shrink-0 items-center gap-1.5 px-2 pt-2 sm:px-3">
+        <div
+          className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-surface-2/70 p-0.5 shadow-[var(--shadow-xs)]"
+          role="group"
+          aria-label={t('modeEdit')}
+        >
+          {canWrite ? modeButton('edit', t('modeEdit'), <PencilLine className="h-4 w-4" aria-hidden />) : null}
+          {canWrite ? modeButton('source', t('modeSource'), <FileCode2 className="h-4 w-4" aria-hidden />) : null}
+          {modeButton('read', t('modeRead'), <BookOpen className="h-4 w-4" aria-hidden />)}
+        </div>
 
-          <div className="flex items-center gap-2 text-[12.5px] font-medium">
-            {stats.words > 0 && mode !== 'source' ? (
-              <span className="hidden items-center gap-1 text-muted md:flex" dir="auto">
-                <Clock3 className="h-3.5 w-3.5" aria-hidden />
-                {t('wordsCount', { count: stats.words })} · {t('readingTime', { count: stats.minutes })}
-              </span>
-            ) : null}
-            <span className={`flex items-center gap-1.5 ${currentStatus.className}`} aria-live="polite">
-              {currentStatus.icon}
-              {currentStatus.label}
-            </span>
-            {canWrite ? <Tip label={`${t('saveNow')} (Ctrl/⌘ + S)`}>
-              <Button
-                variant="soft"
-                size="sm"
+        <div className="min-w-0 flex-1">
+          {viewMode === 'edit' && (settings?.showToolbar ?? true) ? (
+            <Toolbar editor={editorInstance} onOpenDialog={setDialog} />
+          ) : null}
+        </div>
+
+        <div
+          className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-surface-2/70 p-0.5 shadow-[var(--shadow-xs)]"
+          role="group"
+          aria-label={t('saveNow')}
+        >
+          {canWrite ? (
+            <Tip label={`${t('saveNow')} (Ctrl/⌘ + S)`}>
+              <button
+                type="button"
                 onClick={() => void saveNowRef.current('manual')}
-                loading={status === 'saving'}
-                disabled={status === 'conflict'}
+                disabled={status === 'saving' || status === 'conflict'}
                 aria-label={t('saveNow')}
+                className="icon-btn icon-btn-sm icon-btn-accent"
               >
-                {status === 'saving' ? null : <Save className="h-3.5 w-3.5" aria-hidden />}
-                <span className="hidden sm:inline">{t('save')}</span>
-              </Button>
-            </Tip> : null}
-          </div>
-        </div>
-
-        <div className="mt-2">
-          {viewMode === 'read' ? (
-            <h1 dir="auto" className="pb-1 text-2xl font-extrabold leading-[1.5] tracking-tight text-ink sm:text-[1.75rem]">
-              {note.icon ? <span className="me-1.5">{note.icon}</span> : null}
-              {title || t('untitled')}
-            </h1>
-          ) : (
-            <div className="flex items-center gap-2">
-              {note.icon ? <span className="shrink-0 text-2xl leading-none sm:text-[1.7rem]">{note.icon}</span> : null}
-              <input
-                dir="auto"
-                value={title}
-                onChange={(event) => handleTitleChange(event.target.value)}
-                placeholder={t('titlePlaceholder')}
-                aria-label={t('titlePlaceholder')}
-                className="min-w-0 flex-1 border-none bg-transparent px-0 pb-1 pt-0.5 text-2xl font-extrabold leading-[1.5] tracking-tight text-ink outline-none placeholder:font-semibold placeholder:text-muted/40 sm:text-[1.75rem]"
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="no-print mt-1.5 flex flex-wrap items-center gap-2 pb-2.5">
-          <div className="inline-flex rounded-xl border border-line/60 bg-surface-2 p-1" role="group">
-            {canWrite ? modeButton('edit', t('modeEdit'), <PencilLine className="h-3.5 w-3.5" aria-hidden />) : null}
-            {canWrite ? modeButton('source', t('modeSource'), <FileCode2 className="h-3.5 w-3.5" aria-hidden />) : null}
-            {modeButton('read', t('modeRead'), <BookOpen className="h-3.5 w-3.5" aria-hidden />)}
-          </div>
-
-          <div className="ms-auto flex items-center gap-0.5">
-            <Tip label={typewriterMode ? `${t('typewriterMode')} ✓` : t('typewriterMode')}>
-              <button
-                type="button"
-                onClick={toggleTypewriter}
-                aria-label={t('typewriterMode')}
-                aria-pressed={typewriterMode}
-                className={`icon-btn icon-btn-sm ${typewriterMode ? 'bg-primary-soft text-primary-strong' : ''}`}
-              >
-                <AlignCenter className="h-4 w-4" aria-hidden />
+                {status === 'saving' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Save className="h-4 w-4" aria-hidden />}
               </button>
             </Tip>
-            <Tip label={focusMode ? t('exitFocusMode') : t('focusMode')}>
-              <button
-                type="button"
-                onClick={toggleFocusMode}
-                aria-label={focusMode ? t('exitFocusMode') : t('focusMode')}
-                aria-pressed={focusMode}
-                className={`icon-btn icon-btn-sm ${focusMode ? 'bg-primary-soft text-primary-strong' : ''}`}
-              >
-                <Focus className="h-4 w-4" aria-hidden />
-              </button>
-            </Tip>
-            <Tip label={t('tocToggle')}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!tocOpen) setTocItems(collectToc());
-                  setTocOpen((value) => !value);
-                }}
-                aria-label={t('tocToggle')}
-                aria-pressed={tocOpen}
-                className={`icon-btn icon-btn-sm ${tocOpen ? 'bg-primary-soft text-primary-strong' : ''}`}
-              >
-                <List className="h-4 w-4" aria-hidden />
-              </button>
-            </Tip>
-            {canWrite ? <>
-              <Tip label={note.pinned ? t('noteUnpin') : t('notePin')}>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleFlag('pinned')}
-                  aria-label={note.pinned ? t('noteUnpin') : t('notePin')}
-                  aria-pressed={note.pinned}
-                  className="icon-btn icon-btn-sm"
-                >
-                  <Pin className="h-4 w-4" aria-hidden />
-                </button>
-              </Tip>
+          ) : null}
+          <Tip label={focusMode ? t('exitFocusMode') : t('focusMode')}>
+            <button
+              type="button"
+              onClick={toggleFocusMode}
+              aria-label={focusMode ? t('exitFocusMode') : t('focusMode')}
+              aria-pressed={focusMode}
+              className={cn('icon-btn icon-btn-sm', focusMode && 'bg-primary-soft text-primary-strong')}
+            >
+              <Focus className="h-4 w-4" aria-hidden />
+            </button>
+          </Tip>
+          {canWrite ? (
+            <>
               <Tip label={note.favorite ? t('noteFavoriteRemove') : t('noteFavoriteAdd')}>
                 <button
                   type="button"
@@ -1020,24 +987,64 @@ export function NotePane({ noteId, active }: NotePaneProps) {
                   <Star className={`h-4 w-4 ${note.favorite ? 'fill-amber-400' : ''}`} aria-hidden />
                 </button>
               </Tip>
-            </> : null}
-          </div>
+              <Tip label={note.pinned ? t('noteUnpin') : t('notePin')}>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleFlag('pinned')}
+                  aria-label={note.pinned ? t('noteUnpin') : t('notePin')}
+                  aria-pressed={note.pinned}
+                  className="icon-btn icon-btn-sm"
+                >
+                  <Pin className="h-4 w-4" aria-hidden />
+                </button>
+              </Tip>
+            </>
+          ) : null}
         </div>
+      </div>
+      {viewMode === 'edit' && (settings?.showToolbar ?? true) ? <TableToolsRow editor={editorInstance} /> : null}
+
+      {/* Minimal title area */}
+      <div className="pane-header shrink-0 px-4 pt-2 sm:px-7">
+        {viewMode === 'read' ? (
+          <h1 dir="auto" className="pb-1 text-xl font-extrabold leading-[1.5] tracking-tight text-ink sm:text-2xl">
+            {note.icon ? <NoteIcon icon={note.icon} size="title" className="me-1.5 inline-block align-[-0.12em]" /> : null}
+            {title || t('untitled')}
+          </h1>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            {note.icon ? <NoteIcon icon={note.icon} size="title" /> : null}
+            <input
+              dir="auto"
+              value={title}
+              onChange={(event) => handleTitleChange(event.target.value)}
+              placeholder={t('titlePlaceholder')}
+              aria-label={t('titlePlaceholder')}
+              className="min-w-0 flex-1 border-none bg-transparent px-0 pb-1 pt-0 text-xl font-extrabold leading-[1.5] tracking-tight text-ink outline-none placeholder:font-semibold placeholder:text-muted/40 sm:text-2xl"
+            />
+          </div>
+        )}
+
+        {viewMode === 'source' ? (
+          <p className="mt-1.5 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[11.5px] leading-5 text-muted">
+            {t('sourceHint')}
+          </p>
+        ) : null}
 
         {tocOpen ? (
-          <div className="ds-card-soft mb-2.5 p-2">
+          <div className="ds-card-soft mt-1.5 mb-2 p-1.5">
             <p className="ds-label px-1.5 pb-1">{t('tocTitle')}</p>
             {tocItems.length === 0 ? (
-              <p className="px-1.5 py-1.5 text-[12.5px] text-muted">{t('tocEmpty')}</p>
+              <p className="px-1.5 py-1 text-[12px] text-muted">{t('tocEmpty')}</p>
             ) : (
-              <div className="scrollbar-thin max-h-40 space-y-0.5 overflow-y-auto">
+              <div className="scrollbar-thin max-h-36 space-y-0.5 overflow-y-auto">
                 {tocItems.map((item) => (
                   <button
                     key={`${item.pos}-${item.text}`}
                     type="button"
                     onClick={() => goToHeading(item.pos)}
                     style={{ paddingInlineStart: `${Math.max(0, item.level - 1) * 12 + 6}px` }}
-                    className="block w-full truncate rounded-lg py-1 pe-2 text-start text-[12px] text-ink transition-colors hover:bg-surface hover:text-primary-strong"
+                    className="block w-full truncate rounded-md py-0.5 pe-2 text-start text-[11.5px] text-ink transition-colors hover:bg-surface hover:text-primary-strong"
                   >
                     {item.text}
                   </button>
@@ -1049,7 +1056,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
 
         {/* Banners */}
         {draftBanner ? (
-          <div className="banner-warning mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-xs leading-6">
+          <div className="banner-warning mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-1.5 text-xs leading-6">
             <div className="min-w-0 flex-1">
               <p className="font-semibold">{t('draftRecoveredTitle')}</p>
               <p className="banner-body opacity-90">{t('draftRecoveredBody')}</p>
@@ -1066,7 +1073,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         ) : null}
 
         {status === 'conflict' ? (
-          <div className="banner-danger mb-2.5 rounded-xl px-3.5 py-3 text-xs leading-6">
+          <div className="banner-danger mb-2 rounded-lg px-3 py-2.5 text-xs leading-6">
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-1 h-4 w-4 shrink-0" aria-hidden />
               <div className="min-w-0 flex-1">
@@ -1087,7 +1094,7 @@ export function NotePane({ noteId, active }: NotePaneProps) {
         ) : null}
 
         {status === 'error' ? (
-          <div className="banner-danger mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3.5 py-2.5 text-xs leading-6">
+          <div className="banner-danger mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-3 py-2 text-xs leading-6">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1">{saveError ?? t('saveErrorToast')}</span>
             <Button variant="secondary" size="sm" onClick={() => void saveNowRef.current('manual')}>
@@ -1096,22 +1103,10 @@ export function NotePane({ noteId, active }: NotePaneProps) {
             </Button>
           </div>
         ) : null}
-
-        {viewMode === 'edit' && (settings?.showToolbar ?? true) ? (
-          <div className="pb-3">
-            <Toolbar editor={editorInstance} onOpenDialog={setDialog} />
-          </div>
-        ) : null}
-
-        {viewMode === 'source' ? (
-          <p className="mb-3 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-[12.5px] leading-6 text-muted">
-            {t('sourceHint')}
-          </p>
-        ) : null}
       </div>
 
       {/* Editor body */}
-      <div ref={scrollRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-16 pt-5 sm:px-8">
+      <div ref={scrollRef} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-16 pt-3 sm:px-7">
         <div className="mx-auto w-full" style={{ maxWidth: 'var(--content-max-width, 768px)' }}>
           <div
             className={viewMode === 'source' ? 'hidden' : undefined}
@@ -1126,10 +1121,13 @@ export function NotePane({ noteId, active }: NotePaneProps) {
               onDirty={markDirty}
               onInternalLinkClick={handleInternalLinkClick}
               onStats={setStats}
+              searchQuery={activeSearchQuery}
+              searchNonce={activeSearchNonce}
             />
           </div>
           {viewMode === 'source' ? (
             <textarea
+              ref={sourceRef}
               value={sourceMarkdown}
               onChange={(event) => handleSourceChange(event.target.value)}
               className="markdown-source scrollbar-thin min-h-[60vh] w-full rounded-2xl border border-line bg-surface-2/60 p-4 outline-none transition focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/10"
@@ -1138,6 +1136,58 @@ export function NotePane({ noteId, active }: NotePaneProps) {
               dir="ltr"
             />
           ) : null}
+        </div>
+      </div>
+
+      {/* Bottom corner boxes: breadcrumb (start) and stats/status (end). */}
+      <div className="no-print flex shrink-0 items-center justify-between gap-3 px-2 pb-2 pt-1 sm:px-3">
+        <div className="flex min-w-0 items-center gap-1 rounded-full border border-line bg-surface-2/60 px-2.5 py-1 text-[11px] text-muted">
+          <span className="truncate" title={breadcrumb.join(' / ')}>
+            {breadcrumb.join(' / ')}
+          </span>
+          {note.dailyDate ? (
+            <span className="ms-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-soft px-1.5 py-0.5 text-[10.5px] font-medium text-primary-strong">
+              <CalendarDays className="h-3 w-3" aria-hidden />
+              {formatDateOnly(`${note.dailyDate}T12:00:00.000Z`, locale, calendar)}
+            </span>
+          ) : null}
+          <Tip label={tocOpen ? t('tocToggle') : t('tocToggle')}>
+            <button
+              type="button"
+              onClick={() => {
+                if (!tocOpen) setTocItems(collectToc());
+                setTocOpen((value) => !value);
+              }}
+              aria-label={t('tocToggle')}
+              aria-pressed={tocOpen}
+              className={cn('icon-btn icon-btn-sm h-6 w-6', tocOpen && 'bg-primary-soft text-primary-strong')}
+            >
+              <List className="h-3 w-3" aria-hidden />
+            </button>
+          </Tip>
+          <Tip label={typewriterMode ? `${t('typewriterMode')} ✓` : t('typewriterMode')}>
+            <button
+              type="button"
+              onClick={toggleTypewriter}
+              aria-label={t('typewriterMode')}
+              aria-pressed={typewriterMode}
+              className={cn('icon-btn icon-btn-sm h-6 w-6', typewriterMode && 'bg-primary-soft text-primary-strong')}
+            >
+              <AlignCenter className="h-3 w-3" aria-hidden />
+            </button>
+          </Tip>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-2/60 px-2.5 py-1 text-[11px] font-medium text-muted" dir="auto">
+          {stats.words > 0 && mode !== 'source' ? (
+            <span className="hidden items-center gap-1 sm:flex">
+              <Clock3 className="h-3 w-3" aria-hidden />
+              {t('wordsCount', { count: stats.words })} · {t('readingTime', { count: stats.minutes })}
+            </span>
+          ) : null}
+          <span className={`flex items-center gap-1 ${currentStatus.className}`} aria-live="polite">
+            {currentStatus.icon}
+            {currentStatus.label}
+          </span>
         </div>
       </div>
 

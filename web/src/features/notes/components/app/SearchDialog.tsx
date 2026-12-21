@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookmarkPlus, Search, Trash2, X } from 'lucide-react';
 import { Modal } from '@/features/notes/components/ui/Modal';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { Button, inputClass, selectClass } from '@/features/notes/components/ui/Button';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
@@ -334,7 +335,13 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
                     onClick={() => openResult(result.id)}
                     className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-start transition hover:bg-surface-2"
                   >
-                    <span className="mt-0.5 text-base leading-none">{result.icon || (result.favorite ? '⭐' : '📄')}</span>
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                      {result.icon ? (
+                        <NoteIcon icon={result.icon} size="sm" />
+                      ) : (
+                        <span className="text-base leading-none">{result.favorite ? '⭐' : '📄'}</span>
+                      )}
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-semibold text-ink">{result.title || t('untitled')}</span>
                       {result.snippet ? (

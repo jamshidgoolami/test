@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
   Bell,
   Box,
   Building2,
@@ -209,7 +210,7 @@ export default function Dashboard() {
                   </div>
                   <Progress value={Math.min(100, (health.lossAvg ?? 0) * 4)} color="#f59e0b" />
                 </div>
-                <div className="flex items-center justify-between rounded-soft bg-ink-50 px-3 py-2">
+                <div className="flex items-center justify-between rounded-xl border border-ink-100 bg-ink-50/70 px-3 py-2.5">
                   <span className="text-[11px] text-ink-500">وضعیت لحظه‌ای</span>
                   <span className={`text-[12px] font-semibold ${tone.text}`}>{health.grade.label}</span>
                 </div>
@@ -227,7 +228,7 @@ export default function Dashboard() {
             </ChartFill>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {statusDistribution.map((s) => (
-                <div key={s.key} className="flex items-center justify-between rounded-soft bg-ink-50/70 px-3 py-2">
+                <div key={s.key} className="flex items-center justify-between rounded-xl border border-ink-100/70 bg-ink-50/70 px-3 py-2.5">
                   <span className="flex items-center gap-1.5 text-[11px] text-ink-500">
                     <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
                     {s.label}
@@ -248,7 +249,7 @@ export default function Dashboard() {
                 <p className="py-8 text-center text-xs text-ink-400">هیچ تجهیز دارای افت کیفیت یافت نشد</p>
               ) : (
                 degraded.map((d) => (
-                  <Link key={d.id} to={`/devices/${d.id}`} className="flex items-center justify-between gap-3 rounded-soft border border-ink-100 bg-surface/70 px-3 py-2 transition hover:border-brand-200 hover:bg-brand-50/40">
+                  <Link key={d.id} to={`/devices/${d.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-ink-100 bg-surface/70 px-3 py-2.5 transition hover:border-brand-200 hover:bg-brand-50/40 hover:shadow-soft">
                     <span className="min-w-0">
                       <span className="block truncate text-[12.5px] font-medium text-ink-700">{d.name}</span>
                       <span className="num block text-[10.5px] text-ink-400">{d.ip}</span>
@@ -472,16 +473,21 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-ink-800">داشبورد پایش</h2>
-          <p className="mt-1 text-xs text-ink-500">
-            آخرین به‌روزرسانی {fmtRelative(updatedAt ?? data.generatedAt)} · {faDigits(health.checks24h)} بررسی در ۲۴ ساعت گذشته · به وقت{' '}
-            {fmtTimezone(tzOffset)}
-            {error ? <span className="text-warning"> · نمایش آخرین دادهٔ موفق (خطا: {error})</span> : null}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="hidden h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-[0_10px_24px_-12px_rgb(37_99_235/0.75)] ring-1 ring-inset ring-white/15 sm:grid">
+            <Gauge size={20} />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold tracking-tight text-ink-900">داشبورد پایش</h2>
+            <p className="mt-1 text-xs leading-relaxed text-ink-500">
+              آخرین به‌روزرسانی {fmtRelative(updatedAt ?? data.generatedAt)} · {faDigits(health.checks24h)} بررسی در ۲۴ ساعت گذشته · به وقت{' '}
+              {fmtTimezone(tzOffset)}
+              {error ? <span className="text-warning"> · نمایش آخرین دادهٔ موفق (خطا: {error})</span> : null}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <StatusLegend className="hidden md:flex" />
+          <StatusLegend className="hidden rounded-pill border border-ink-200/70 bg-surface/70 px-3 py-1.5 md:flex" />
           <LayoutToolbar
             editMode={editMode}
             setEditMode={layoutHook.setEditMode}
@@ -745,17 +751,17 @@ function AlertsCard({ alerts }: { alerts: DashboardData['recentAlerts'] }) {
           </Link>
         }
       />
-      <div className="mt-2 flex flex-wrap items-center gap-1">
+      <div className="mt-3 inline-flex flex-wrap items-center gap-0.5 self-start rounded-xl bg-ink-100/70 p-1 ring-1 ring-inset ring-ink-200/40">
         {ALERT_FILTERS.map((filter) => (
           <button
             key={filter.key}
             type="button"
             onClick={() => setSeverity(filter.key)}
             aria-pressed={severity === filter.key}
-            className={`rounded-pill border px-2 py-0.5 text-[10.5px] transition ${
+            className={`rounded-lg px-2 py-1 text-[10.5px] font-medium transition ${
               severity === filter.key
-                ? 'border-brand-300 bg-brand-50 text-accent'
-                : 'border-ink-200 bg-surface/70 text-ink-500 hover:text-ink-700'
+                ? 'bg-surface text-accent shadow-[0_1px_2px_rgb(15_23_42/0.06),inset_0_0_0_1px_rgb(var(--nw-brand-200)/0.45)]'
+                : 'text-ink-500 hover:text-ink-800'
             }`}
           >
             {filter.label}
@@ -792,9 +798,18 @@ function AlertsCard({ alerts }: { alerts: DashboardData['recentAlerts'] }) {
 
 function QuickLink({ to, title, desc }: { to: string; title: string; desc: string }) {
   return (
-    <Link to={to} className="group flex h-full flex-col justify-center rounded-soft border border-ink-200/70 bg-surface/70 p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-soft">
-      <p className="text-[13px] font-semibold text-ink-700 group-hover:text-accent">{title}</p>
-      <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{desc}</p>
+    <Link
+      to={to}
+      className="group flex h-full items-start gap-3 rounded-xl border border-ink-200/70 bg-gradient-to-b from-surface to-ink-50/50 p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-soft"
+    >
+      <span className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold text-ink-800 transition-colors group-hover:text-accent">{title}</p>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{desc}</p>
+      </span>
+      <ArrowLeft
+        size={15}
+        className="mt-0.5 shrink-0 text-ink-300 transition-all duration-300 group-hover:-translate-x-0.5 group-hover:text-accent"
+      />
     </Link>
   );
 }

@@ -5,6 +5,20 @@ import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
+import {
+  columnIsHeader,
+  moveTableColumn,
+  moveTableRow,
+  rowIsHeader,
+  selectedRect,
+  tableEditing,
+} from '@tiptap/pm/tables';
+import type { TranslationKey } from '@/features/notes/lib/i18n';
+import { createTableResizePlugin } from './table-resize';
+import { NegarTableView } from './table-view';
+
+/** Minimum width of a column when the table is created or its widths are reset. */
+export const TABLE_CELL_MIN_WIDTH = 110;
 
 const COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+)\s*)?\)|transparent)$/;
 
@@ -49,6 +63,23 @@ function cellAttributes() {
 // extension and drop defaults such as the resizable TableView.
 export const NegarTable = Table.extend({
   name: 'table',
+  addNodeView() {
+    const cellMinWidth = Number(this.options.cellMinWidth) || 25;
+    return ({ node }) => new NegarTableView(node, cellMinWidth);
+  },
+  addProseMirrorPlugins() {
+    return [
+      ...(this.options.resizable
+        ? [
+            createTableResizePlugin({
+              handleWidth: Number(this.options.handleWidth) || 5,
+              cellMinWidth: Number(this.options.cellMinWidth) || 25,
+            }),
+          ]
+        : []),
+      tableEditing({ allowTableNodeSelection: Boolean(this.options.allowTableNodeSelection) }),
+    ];
+  },
 });
 
 export const NegarTableRow = TableRow.extend({
@@ -84,26 +115,26 @@ export const NegarTableHeader = TableHeader.extend({
   },
 });
 
-export const TABLE_CELL_BACKGROUNDS: Array<{ value: string | null; label: string }> = [
-  { value: null, label: 'بدون رنگ' },
-  { value: '#e6f4f2', label: 'سبزآبی' },
-  { value: '#fef9c3', label: 'زرد' },
-  { value: '#dcfce7', label: 'سبز' },
-  { value: '#dbeafe', label: 'آبی' },
-  { value: '#fce7f3', label: 'صورتی' },
-  { value: '#f1f5f9', label: 'خاکستری' },
-  { value: '#fee2e2', label: 'قرمز' },
+export const TABLE_CELL_BACKGROUNDS: Array<{ value: string | null; labelKey: TranslationKey }> = [
+  { value: null, labelKey: 'tableColorNone' },
+  { value: '#e6f4f2', labelKey: 'tableColorTeal' },
+  { value: '#fef9c3', labelKey: 'tableColorYellow' },
+  { value: '#dcfce7', labelKey: 'tableColorGreen' },
+  { value: '#dbeafe', labelKey: 'tableColorBlue' },
+  { value: '#fce7f3', labelKey: 'tableColorPink' },
+  { value: '#f1f5f9', labelKey: 'tableColorGray' },
+  { value: '#fee2e2', labelKey: 'tableColorRed' },
 ];
 
-export const TABLE_TEXT_COLORS: Array<{ value: string | null; label: string }> = [
-  { value: null, label: 'پیش‌فرض' },
-  { value: '#18212f', label: 'مشکی' },
-  { value: '#b91c1c', label: 'قرمز' },
-  { value: '#0f766e', label: 'سبزآبی' },
-  { value: '#1d4ed8', label: 'آبی' },
-  { value: '#7c3aed', label: 'بنفش' },
-  { value: '#b45309', label: 'نارنجی' },
-  { value: '#64748b', label: 'خاکستری' },
+export const TABLE_TEXT_COLORS: Array<{ value: string | null; labelKey: TranslationKey }> = [
+  { value: null, labelKey: 'tableColorDefault' },
+  { value: '#18212f', labelKey: 'tableColorBlack' },
+  { value: '#b91c1c', labelKey: 'tableColorRed' },
+  { value: '#0f766e', labelKey: 'tableColorTeal' },
+  { value: '#1d4ed8', labelKey: 'tableColorBlue' },
+  { value: '#7c3aed', labelKey: 'tableColorPurple' },
+  { value: '#b45309', labelKey: 'tableColorOrange' },
+  { value: '#64748b', labelKey: 'tableColorGray' },
 ];
 
 function currentRowNode(editor: Editor) {
@@ -122,7 +153,8 @@ export function changeRowHeight(editor: Editor, delta: number): void {
   const current = currentRowNode(editor);
   if (!current) return;
   const existing = Number(current.node.attrs.height ?? 0) || 0;
-  const next = Math.max(32, Math.min(600, existing === 0 ? 64 + delta : existing + delta));
+  const base = existing === 0 ? 38 : existing;
+  const next = Math.max(32, Math.min(600, base + delta));
   editor.view.dispatch(editor.state.tr.setNodeMarkup(current.pos, undefined, { ...current.node.attrs, height: next }));
 }
 
@@ -130,6 +162,94 @@ export function resetRowHeight(editor: Editor): void {
   const current = currentRowNode(editor);
   if (!current) return;
   editor.view.dispatch(editor.state.tr.setNodeMarkup(current.pos, undefined, { ...current.node.attrs, height: null }));
+}
+
+/** Tells whether the current row and column are header cells, with the current cell indices. */
+export function tableHeaderState(editor: Editor): {
+  row: boolean;
+  column: boolean;
+  rowIndex: number;
+  colIndex: number;
+  rowCount: number;
+  colCount: number;
+} | null {
+  try {
+    const rect = selectedRect(editor.state);
+    return {
+      row: rowIsHeader(rect.map, rect.table, rect.top),
+      column: columnIsHeader(rect.map, rect.table, rect.left),
+      rowIndex: rect.top,
+      colIndex: rect.left,
+      rowCount: rect.map.height,
+      colCount: rect.map.width,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Moves the current row one step up (-1) or down (1). */
+export function moveCurrentRow(editor: Editor, delta: -1 | 1): boolean {
+  try {
+    const rect = selectedRect(editor.state);
+    const to = rect.top + delta;
+    if (to < 0 || to >= rect.map.height) return false;
+    return moveTableRow({ from: rect.top, to })(editor.state, editor.view.dispatch);
+  } catch {
+    return false;
+  }
+}
+
+/** Moves the current column one step before (-1) or after (1). */
+export function moveCurrentColumn(editor: Editor, delta: -1 | 1): boolean {
+  try {
+    const rect = selectedRect(editor.state);
+    const to = rect.left + delta;
+    if (to < 0 || to >= rect.map.width) return false;
+    return moveTableColumn({ from: rect.left, to })(editor.state, editor.view.dispatch);
+  } catch {
+    return false;
+  }
+}
+
+/** Removes every fixed column width so the columns share the table width equally again. */
+export function resetTableWidths(editor: Editor): boolean {
+  const { state } = editor;
+  const { $from } = state.selection;
+  let tableDepth = -1;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    if ($from.node(depth).type.name === 'table') {
+      tableDepth = depth;
+      break;
+    }
+  }
+  if (tableDepth < 0) return false;
+  const tablePos = $from.before(tableDepth);
+  const table = $from.node(tableDepth);
+  const tr = state.tr;
+  let changed = false;
+  table.descendants((node, pos) => {
+    if (
+      (node.type.name === 'tableCell' || node.type.name === 'tableHeader') &&
+      node.attrs.colwidth
+    ) {
+      tr.setNodeMarkup(tablePos + 1 + pos, null, { ...node.attrs, colwidth: null });
+      changed = true;
+    }
+  });
+  if (changed) editor.view.dispatch(tr);
+  return changed;
+}
+
+/** Clears background, text color and alignment of the selected cells. */
+export function clearCellFormatting(editor: Editor): void {
+  editor
+    .chain()
+    .focus()
+    .setCellAttribute('backgroundColor', null)
+    .setCellAttribute('textColor', null)
+    .setCellAttribute('textAlign', null)
+    .run();
 }
 
 /** Copies the table that contains the caret (rich HTML + TSV plain text) to the clipboard. */
@@ -152,7 +272,8 @@ export async function copyCurrentTable(editor: Editor): Promise<boolean> {
   tableNode.forEach((row) => {
     const cells: string[] = [];
     row.forEach((cell) => {
-      cells.push(cell.textContent.replace(/\s+/g, ' ').trim());
+      const text = cell.textBetween(0, cell.content.size, ' ', ' ').replace(/\s+/g, ' ').trim();
+      cells.push(text);
     });
     rows.push(cells.join('\t'));
   });
@@ -255,7 +376,7 @@ export function pasteTableData(editor: Editor, data: ParsedTable): boolean {
     const rowStart = runningPos;
     const rowCells: Array<{ pos: number; node: import('@tiptap/pm/model').Node }> = [];
     row.forEach((cell, cellOffset) => {
-      const pos = rowStart + cellOffset;
+      const pos = rowStart + 1 + cellOffset;
       rowCells.push({ pos, node: cell });
     });
     cellsByRow.push(rowCells);
@@ -266,7 +387,7 @@ export function pasteTableData(editor: Editor, data: ParsedTable): boolean {
 
   for (let col = 0; col < cellsByRow[startRow].length; col += 1) {
     const entry = cellsByRow[startRow][col];
-    if ($from.pos >= entry.pos && $from.pos <= entry.pos + entry.node.nodeSize) {
+    if ($from.pos > entry.pos && $from.pos < entry.pos + entry.node.nodeSize) {
       startCol = col;
       break;
     }
@@ -309,7 +430,7 @@ export function pasteTableData(editor: Editor, data: ParsedTable): boolean {
   tbl.forEach((row) => {
     const rowStart = p;
     const list: Array<{ pos: number; node: import('@tiptap/pm/model').Node }> = [];
-    row.forEach((cell, offset) => list.push({ pos: rowStart + offset, node: cell }));
+    row.forEach((cell, offset) => list.push({ pos: rowStart + 1 + offset, node: cell }));
     matrix.push(list);
     p = rowStart + row.nodeSize;
   });
@@ -318,7 +439,7 @@ export function pasteTableData(editor: Editor, data: ParsedTable): boolean {
   let baseRow = 0;
   let baseCol = 0;
   for (let r = 0; r < matrix.length; r += 1) {
-    const idx = matrix[r].findIndex((cell) => $pos.pos >= cell.pos && $pos.pos <= cell.pos + cell.node.nodeSize);
+    const idx = matrix[r].findIndex((cell) => $pos.pos > cell.pos && $pos.pos < cell.pos + cell.node.nodeSize);
     if (idx >= 0) {
       baseRow = r;
       baseCol = idx;
@@ -327,12 +448,13 @@ export function pasteTableData(editor: Editor, data: ParsedTable): boolean {
   }
 
   // Build replacements in one transaction (positions from the same document snapshot).
+  // Go backwards so a shorter or longer replacement never shifts cells still to fill.
   const tr = state.tr;
   const paragraphType = state.schema.nodes.paragraph;
-  for (let r = 0; r < data.rows.length; r += 1) {
+  for (let r = data.rows.length - 1; r >= 0; r -= 1) {
     const row = matrix[baseRow + r];
     if (!row) continue;
-    for (let c = 0; c < data.rows[r].length; c += 1) {
+    for (let c = data.rows[r].length - 1; c >= 0; c -= 1) {
       const cell = row[baseCol + c];
       if (!cell) continue;
       const text = data.rows[r][c] ?? '';

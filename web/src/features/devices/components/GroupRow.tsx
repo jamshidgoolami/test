@@ -21,13 +21,18 @@ export function GroupRow({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full rounded-soft border px-2.5 py-2 text-right transition ${
-        active ? 'border-brand-300 bg-brand-50/70' : 'border-ink-100 bg-surface/70 hover:border-brand-200'
+      className={`group w-full rounded-xl border px-3 py-2.5 text-right transition-all duration-200 ${
+        active
+          ? 'border-brand-200 bg-gradient-to-l from-brand-50/90 to-surface shadow-[inset_0_0_0_1px_rgb(var(--nw-brand-200)/0.35)]'
+          : 'border-ink-100/90 bg-surface/70 hover:-translate-y-px hover:border-brand-200/80 hover:shadow-soft'
       }`}
     >
-      <span className="flex items-center gap-2">
-        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
-        <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink-700">{name}</span>
+      <span className="flex items-center gap-2.5">
+        <span
+          className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/70"
+          style={{ background: color, boxShadow: `0 0 0 3px ${color}22` }}
+        />
+        <span className={`min-w-0 flex-1 truncate text-[12.5px] font-medium ${active ? 'text-accent' : 'text-ink-700'}`}>{name}</span>
       </span>
       <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10.5px]">
         <span className="text-ink-400">

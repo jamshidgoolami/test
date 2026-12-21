@@ -86,6 +86,7 @@ export interface NoteSummaryDTO {
   createdAt: string;
   updatedAt: string;
   dailyDate: string | null;
+  tags?: TagDTO[];
 }
 
 export interface TagDTO {
@@ -334,6 +335,7 @@ export interface BaseRowDTO {
   title: string;
   folderId: string;
   folderPath: string[];
+  icon?: string | null;
   coverUrl?: string | null;
   tags: TagDTO[];
   properties: Record<string, unknown>;

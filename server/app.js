@@ -173,7 +173,8 @@ export function createApplication({ appVersion = 'unknown', tlsState = { enabled
           "default-src 'self'",
           "script-src 'self'",
           "style-src 'self' 'unsafe-inline'",
-          "img-src 'self' data: blob:",
+          // تصاویر یادداشت‌ها می‌توانند از نشانی اینترنتی وارد شوند (گفت‌وگوی درج تصویر).
+          "img-src 'self' data: blob: https: http:",
           "font-src 'self' data:",
           "connect-src 'self'",
           // کتابخانهٔ نقشهٔ برداری (MapLibre) کارگر خود را از یک blob می‌سازد

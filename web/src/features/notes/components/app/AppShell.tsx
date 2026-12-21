@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Minimize2 } from 'lucide-react';
-import { TopBar, type AppDialogKind } from './TopBar';
+import type { AppDialogKind } from './TopBar';
 import { TreePanel } from './TreePanel';
 import { TabsBar } from './TabsBar';
 import { NotePane } from './NotePane';
@@ -11,13 +11,8 @@ import { Welcome } from './Welcome';
 import { ResizeHandle } from './ResizeHandle';
 import { DailyNotesDialog } from './DailyNotesDialog';
 import { TrashDialog } from './TrashDialog';
-import { SettingsDialog } from './SettingsDialog';
 import { TagManagerDialog } from './TagManagerDialog';
-import { BasesWorkspace } from './BasesWorkspace';
-import { CanvasWorkspace } from './CanvasWorkspace';
-import { SearchDialog } from './SearchDialog';
 import { TemplatesDialog } from './TemplatesDialog';
-import { CommandPalette } from './CommandPalette';
 import { Toaster } from '@/features/notes/components/ui/Toaster';
 import { TooltipProvider } from '@/features/notes/components/ui/Tooltip';
 import { ErrorBoundary } from '@/features/notes/components/ui/ErrorBoundary';
@@ -47,7 +42,35 @@ export function AppShell({ initialData }: AppShellProps) {
   const toggleFocusMode = useUiStore((state) => state.toggleFocusMode);
 
   const [dialog, setDialog] = useState<AppDialogKind | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const settings = storedSnapshot?.settings ?? initialData.settings;
+
+  // On narrower desktops the notes area is too narrow for both side panels; collapse the
+  // info panel so the editor keeps a usable width, and restore it when there is room again.
+  // The info rail button still lets the user open or close it manually.
+  const autoCollapsedInfoRef = useRef(false);
+  useEffect(() => {
+    const element = rootRef.current;
+    if (!element) return;
+    const syncPanels = () => {
+      const width = element.clientWidth;
+      if (width <= 0) return;
+      const ui = useUiStore.getState();
+      if (width < 1000) {
+        if (ui.infoVisible) {
+          autoCollapsedInfoRef.current = true;
+          useUiStore.setState({ infoVisible: false });
+        }
+      } else if (autoCollapsedInfoRef.current) {
+        autoCollapsedInfoRef.current = false;
+        if (!ui.infoVisible) useUiStore.setState({ infoVisible: true });
+      }
+    };
+    syncPanels();
+    const observer = new ResizeObserver(syncPanels);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   // Copy the server-rendered snapshot into the client store once after hydration.
   useEffect(() => {
@@ -86,26 +109,7 @@ export function AppShell({ initialData }: AppShellProps) {
         const isDesktop = window.matchMedia('(min-width: 1024px)').matches;
         if (!isDesktop) ui.setMobilePanel('tree');
         else if (!ui.treeVisible) ui.toggleTree();
-        window.setTimeout(() => {
-          document.getElementById('tree-search-input')?.focus();
-        }, 60);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  // Ctrl/Cmd + K opens the command palette; Ctrl/Cmd + Shift + F opens advanced search.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      if (!event.shiftKey && (key === 'k' || event.code === 'KeyK')) {
-        event.preventDefault();
-        setDialog('palette');
-      } else if (event.shiftKey && (key === 'f' || event.code === 'KeyF')) {
-        event.preventDefault();
-        setDialog('search');
+        window.dispatchEvent(new CustomEvent('negar:open-search'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -126,14 +130,12 @@ export function AppShell({ initialData }: AppShellProps) {
 
   return (
     <TooltipProvider>
-      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas text-ink" dir={dir} lang={locale}>
-        {!focusMode ? <TopBar dialog={dialog} onDialogChange={setDialog} /> : null}
-
+      <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden bg-canvas text-ink" dir={dir} lang={locale}>
         {focusMode ? (
           <button
             type="button"
             onClick={toggleFocusMode}
-            className="no-print icon-btn fixed end-3 top-3 z-50 w-auto gap-1.5 border border-line bg-surface/90 px-3 text-[12.5px] font-medium text-ink shadow-[var(--shadow-md)] backdrop-blur transition hover:bg-surface"
+            className="no-print icon-btn absolute end-3 top-3 z-50 w-auto gap-1.5 border border-line bg-surface/90 px-3 text-[12.5px] font-medium text-ink shadow-[var(--shadow-md)] backdrop-blur transition hover:bg-surface"
           >
             <Minimize2 className="h-4 w-4" aria-hidden />
             {t('exitFocusMode')}
@@ -141,7 +143,7 @@ export function AppShell({ initialData }: AppShellProps) {
         ) : null}
 
         <div className="relative flex min-h-0 flex-1">
-          {!focusMode ? <TreePanel /> : null}
+          {!focusMode ? <TreePanel onOpenDialog={setDialog} /> : null}
           {!focusMode ? <ResizeHandle side="tree" visible={treeVisible} /> : null}
 
           <main className="relative flex min-w-0 flex-1 flex-col bg-surface">
@@ -190,17 +192,8 @@ export function AppShell({ initialData }: AppShellProps) {
 
         <DailyNotesDialog open={dialog === 'daily'} onOpenChange={(open) => setDialog(open ? 'daily' : null)} />
         <TrashDialog open={dialog === 'trash'} onOpenChange={(open) => setDialog(open ? 'trash' : null)} />
-        <SettingsDialog open={dialog === 'settings'} onOpenChange={(open) => setDialog(open ? 'settings' : null)} />
         <TagManagerDialog open={dialog === 'tags'} onOpenChange={(open) => setDialog(open ? 'tags' : null)} />
-        <BasesWorkspace open={dialog === 'bases'} onOpenChange={(open) => setDialog(open ? 'bases' : null)} />
-        <CanvasWorkspace open={dialog === 'canvas'} onOpenChange={(open) => setDialog(open ? 'canvas' : null)} />
-        <SearchDialog open={dialog === 'search'} onOpenChange={(open) => setDialog(open ? 'search' : null)} />
         <TemplatesDialog open={dialog === 'templates'} onOpenChange={(open) => setDialog(open ? 'templates' : null)} />
-        <CommandPalette
-          open={dialog === 'palette'}
-          onOpenChange={(open) => setDialog(open ? 'palette' : null)}
-          onOpenDialog={(kind) => setDialog(kind)}
-        />
       </div>
     </TooltipProvider>
   );

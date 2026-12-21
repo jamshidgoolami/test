@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { Modal } from '@/features/notes/components/ui/Modal';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { Button, selectClass } from '@/features/notes/components/ui/Button';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { ApiError, apiFetch, errorMessage } from '@/features/notes/lib/api-client';
@@ -1599,9 +1600,8 @@ export function BasesWorkspace({ open, onOpenChange }: BasesWorkspaceProps) {
                           className="group overflow-hidden rounded-xl border border-line bg-surface text-start shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                         >
                           <div className="flex h-28 items-center justify-center bg-gradient-to-br from-primary-soft via-surface-2 to-surface">
-                            {row.coverUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={row.coverUrl} alt={row.title || t('untitled')} className="h-full w-full object-cover" loading="lazy" />
+                            {row.icon ? (
+                              <NoteIcon icon={row.icon} size="lg" />
                             ) : (
                               <Images className="h-6 w-6 text-primary/50" aria-hidden />
                             )}

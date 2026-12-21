@@ -22,12 +22,15 @@ import {
   Image as ImageIcon,
   History,
   Loader2,
+  PanelLeft,
+  PanelRight,
   Paperclip,
   Pencil,
   Plus,
   RotateCcw,
   Settings2,
   SlidersHorizontal,
+  Smile,
   Tag as TagIcon,
   Trash2,
   Upload,
@@ -36,11 +39,13 @@ import {
 import { Button, inputClass, labelClass, selectClass } from '@/features/notes/components/ui/Button';
 import { ConfirmDialog } from '@/features/notes/components/ui/ConfirmDialog';
 import { Modal } from '@/features/notes/components/ui/Modal';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { Tip } from '@/features/notes/components/ui/Tooltip';
 import { TagManagerDialog } from './TagManagerDialog';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { apiFetch, errorMessage } from '@/features/notes/lib/api-client';
 import { formatDateOnly, formatDateTime, formatStoredDate } from '@/features/notes/lib/calendar';
+import { NOTE_ICON_GROUPS, noteIconValue } from '@/features/notes/lib/note-icons';
 import { cn, folderPathNames, formatBytes } from '@/features/notes/lib/utils';
 import { toast } from '@/features/notes/stores/toast-store';
 import { useNoteCacheStore } from '@/features/notes/stores/note-cache-store';
@@ -1172,10 +1177,9 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
   const [exporting, setExporting] = useState<'md' | 'docx' | 'pdf' | 'html' | null>(null);
   const [backlinks, setBacklinks] = useState<BacklinkDTO[]>([]);
   const [backlinksLoading, setBacklinksLoading] = useState(false);
-  const [iconDraft, setIconDraft] = useState('');
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [remindDraft, setRemindDraft] = useState('');
   const [metaBusy, setMetaBusy] = useState(false);
-  const coverInputRef = useRef<HTMLInputElement>(null);
   const [previewAttachment, setPreviewAttachment] = useState<AttachmentDTO | null>(null);
   const [removingDefId, setRemovingDefId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1187,11 +1191,11 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
     setAddPropertyOpen(false);
     setManagerOpen(false);
     setVersionsOpen(false);
+    setIconPickerOpen(false);
     setDeleteAttachmentTarget(null);
   }, [noteId]);
 
   useEffect(() => {
-    setIconDraft(detail?.icon ?? '');
     if (detail?.remindAt) {
       const date = new Date(detail.remindAt);
       if (!Number.isNaN(date.getTime())) {
@@ -1200,7 +1204,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
       } else setRemindDraft('');
     } else setRemindDraft('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [noteId, detail?.icon, detail?.remindAt]);
+  }, [noteId, detail?.remindAt]);
 
   useEffect(() => {
     if (!detail) return;
@@ -1221,7 +1225,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
     };
   }, [noteId, detail?.updatedAt]);
 
-  const patchMeta = async (patch: { icon?: string | null; coverUrl?: string | null; remindAt?: string | null }) => {
+  const patchMeta = async (patch: { icon?: string | null; remindAt?: string | null }) => {
     if (metaBusy) return;
     setMetaBusy(true);
     try {
@@ -1230,7 +1234,7 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
         coverUrl: string | null;
         remindAt: string | null;
       }>(`/api/negar/notes/${noteId}/meta`, { method: 'PATCH', body: patch });
-      patchDetail({ icon: result.icon, coverUrl: result.coverUrl, remindAt: result.remindAt });
+      patchDetail({ icon: result.icon, remindAt: result.remindAt });
       await refresh();
     } catch (error) {
       toast.error(errorMessage(error, locale));
@@ -1239,35 +1243,9 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
     }
   };
 
-  const uploadCover = async (file: File | undefined) => {
-    if (!file) return;
-    const maxBytes = Math.max(1, Number(10)) * 1024 * 1024;
-    if (file.size > maxBytes) {
-      toast.error(t('err.FILE_TOO_LARGE'));
-      return;
-    }
-    setMetaBusy(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const { attachment } = await apiFetch<{ attachment: AttachmentDTO }>(`/api/negar/notes/${noteId}/attachments`, {
-        method: 'POST',
-        formData,
-      });
-      const current = useNoteCacheStore.getState().details[noteId]?.attachments ?? [];
-      patchDetail({ attachments: [...current, attachment] });
-      const result = await apiFetch<{ icon: string | null; coverUrl: string | null; remindAt: string | null }>(
-        `/api/negar/notes/${noteId}/meta`,
-        { method: 'PATCH', body: { coverUrl: attachment.url } },
-      );
-      patchDetail({ coverUrl: result.coverUrl });
-      await refresh();
-    } catch (error) {
-      toast.error(errorMessage(error, locale));
-    } finally {
-      setMetaBusy(false);
-      if (coverInputRef.current) coverInputRef.current.value = '';
-    }
+  const chooseIcon = async (icon: string | null) => {
+    await patchMeta({ icon });
+    setIconPickerOpen(false);
   };
 
   const patchDetail = (patch: Partial<NoteDetailDTO>) => {
@@ -1385,6 +1363,24 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
     setDeleteAttachmentTarget(null);
   };
 
+  if (!infoVisible && mobilePanel !== 'info') {
+    return (
+      <aside className="hidden w-9 shrink-0 flex-col items-center border-s border-line bg-surface py-2 lg:flex">
+        <Tip label={t('toggleInfo')}>
+          <button
+            type="button"
+            onClick={() => useUiStore.getState().toggleInfo()}
+            aria-label={t('toggleInfo')}
+            className="icon-btn icon-btn-sm"
+          >
+            <PanelLeft className="h-4 w-4 rtl:block ltr:hidden" aria-hidden />
+            <PanelRight className="hidden h-4 w-4 ltr:block" aria-hidden />
+          </button>
+        </Tip>
+      </aside>
+    );
+  }
+
   if (!detail) {
     return (
       <aside
@@ -1482,6 +1478,21 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
           <h2 className="min-w-0 flex-1 truncate text-xs font-bold uppercase tracking-wide text-muted">
             {t('infoTitle')}
           </h2>
+          <Tip label={t('toggleInfo')}>
+            <button
+              type="button"
+              onClick={() => {
+                const ui = useUiStore.getState();
+                if (window.matchMedia('(min-width: 1024px)').matches) ui.toggleInfo();
+                else ui.setMobilePanel('none');
+              }}
+              aria-label={t('toggleInfo')}
+              className="icon-btn icon-btn-sm hidden lg:inline-flex"
+            >
+              <PanelLeft className="h-4 w-4 rtl:block ltr:hidden" aria-hidden />
+              <PanelRight className="hidden h-4 w-4 ltr:block" aria-hidden />
+            </button>
+          </Tip>
           <button
             type="button"
             onClick={() => useUiStore.getState().setMobilePanel('none')}
@@ -1534,51 +1545,69 @@ export function InfoPanel({ noteId }: InfoPanelProps) {
           <Section title={t('noteAppearance')} icon={<ImageIcon className="h-3.5 w-3.5" aria-hidden />}>
             <div className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <input
-                  value={iconDraft}
-                  onChange={(event) => setIconDraft(event.target.value.slice(0, 16))}
-                  onBlur={() => {
-                    const next = iconDraft.trim() || null;
-                    if ((detail.icon ?? null) !== next) void patchMeta({ icon: next });
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') event.currentTarget.blur();
-                  }}
-                  placeholder={t('noteIconPlaceholder')}
-                  aria-label={t('noteIcon')}
-                  maxLength={16}
-                  className={cn(inputClass, 'h-8.5 w-24 text-center text-base')}
-                />
-                <span className="text-[12.5px] text-muted">{t('noteIcon')}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(event) => void uploadCover(event.target.files?.[0])}
-                />
-                <Button variant="secondary" size="sm" className="text-[12.5px]" loading={metaBusy} onClick={() => coverInputRef.current?.click()}>
-                  <ImagePlus className="h-3.5 w-3.5 text-primary" aria-hidden />
-                  {t('noteCoverUpload')}
-                </Button>
-                {detail.coverUrl ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-[12.5px] text-danger hover:bg-danger-soft"
+                <button
+                  type="button"
+                  onClick={() => setIconPickerOpen(true)}
+                  className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-2.5 text-start transition hover:border-primary/40 hover:bg-surface-2"
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                    {detail.icon ? <NoteIcon icon={detail.icon} size="md" /> : <Smile className="h-4 w-4" aria-hidden />}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink">{t('noteIconPick')}</span>
+                </button>
+                {detail.icon ? (
+                  <button
+                    type="button"
                     disabled={metaBusy}
-                    onClick={() => void patchMeta({ coverUrl: null })}
+                    onClick={() => void chooseIcon(null)}
+                    aria-label={t('noteIconRemove')}
+                    title={t('noteIconRemove')}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-danger-soft hover:text-danger disabled:opacity-50"
                   >
-                    {t('noteCoverRemove')}
-                  </Button>
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </button>
                 ) : null}
               </div>
-              {detail.coverUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={detail.coverUrl} alt={t('noteCover')} className="aspect-[16/7] w-full rounded-xl border border-line object-cover" />
-              ) : null}
+              <Modal
+                open={iconPickerOpen}
+                onOpenChange={setIconPickerOpen}
+                title={t('noteIconPickerTitle')}
+                description={t('noteIconPickerDesc')}
+                size="lg"
+                headerIcon={<Smile className="h-4 w-4" aria-hidden />}
+              >
+                <div className="space-y-5">
+                  {NOTE_ICON_GROUPS.map((group) => (
+                    <section key={group.id}>
+                      <p className="mb-2 text-[12px] font-semibold text-muted">{t(group.labelKey)}</p>
+                      <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8">
+                        {group.icons.map((item) => {
+                          const value = noteIconValue(item.name);
+                          const selected = detail.icon === value;
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.name}
+                              type="button"
+                              onClick={() => void chooseIcon(value)}
+                              aria-label={item.name}
+                              aria-pressed={selected}
+                              title={item.name}
+                              className={cn(
+                                'flex h-10 items-center justify-center rounded-xl border transition',
+                                group.softClass,
+                                selected ? 'border-primary ring-2 ring-primary/30' : 'border-transparent hover:border-line',
+                              )}
+                            >
+                              <Icon className={cn('h-5 w-5', group.colorClass)} aria-hidden />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </Modal>
               <div className="ds-card-soft rounded-xl p-2.5">
                 <p className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
                   <Bell className="h-3.5 w-3.5 text-primary" aria-hidden />

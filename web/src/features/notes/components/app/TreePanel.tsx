@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   Copy,
   Download,
   FileCode2,
@@ -18,13 +17,17 @@ import {
   FolderOpen,
   FolderPlus,
   GripVertical,
+  LayoutTemplate,
   MoreHorizontal,
+  PanelLeft,
+  PanelRight,
   Pin,
   Plus,
   Search,
   SlidersHorizontal,
   Star,
   Tag,
+  Tags,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,10 +40,12 @@ import {
 } from '@/features/notes/components/ui/Dropdown';
 import { Button, inputClass, selectClass } from '@/features/notes/components/ui/Button';
 import { Tip } from '@/features/notes/components/ui/Tooltip';
+import { NoteIcon } from '@/features/notes/components/ui/NoteIcon';
 import { ConfirmDialog } from '@/features/notes/components/ui/ConfirmDialog';
 import { Modal } from '@/features/notes/components/ui/Modal';
 import { NameDialog } from './NameDialog';
 import { MoveDialog, type MoveTarget } from './MoveDialog';
+import { ReminderBell, type AppDialogKind } from './TopBar';
 import { useI18n } from '@/features/notes/hooks/use-i18n';
 import { useNoteActions } from '@/features/notes/hooks/use-note-actions';
 import { useCanWriteNotes } from '@/features/notes/hooks/use-notes-permissions';
@@ -87,10 +92,15 @@ type FlatRow =
   | { kind: 'folder'; id: string; depth: number; folder: FolderDTO; hasChildren: boolean }
   | { kind: 'note'; id: string; depth: number; note: NoteSummaryDTO };
 
-export function TreePanel() {
+interface TreePanelProps {
+  onOpenDialog: (dialog: AppDialogKind | null) => void;
+}
+
+export function TreePanel({ onOpenDialog }: TreePanelProps) {
   const { t, isRtl } = useI18n();
   const snapshot = useWorkspaceStore((state) => state.snapshot);
   const refresh = useWorkspaceStore((state) => state.refresh);
+  const trashCount = useWorkspaceStore((state) => state.snapshot?.trashCount ?? 0);
   const folders = snapshot?.folders ?? [];
   const notes = snapshot?.notes ?? [];
   const tags = snapshot?.tags ?? [];
@@ -134,7 +144,9 @@ export function TreePanel() {
   const [dragItem, setDragItem] = useState<DraggedItem | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [rootDropActive, setRootDropActive] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const searchRequestRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const searching = searchQuery.trim().length > 0 || tagFilter.length > 0;
   const definitions = snapshot?.propertyDefinitions ?? [];
@@ -147,6 +159,50 @@ export function TreePanel() {
   const toggleSelected = (id: string) => {
     setSelectedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   };
+
+  const noteIdsInFolder = useCallback(
+    (folderId: string) => {
+      const ids = new Set([folderId]);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const folder of folders) {
+          if (folder.parentId && ids.has(folder.parentId) && !ids.has(folder.id)) {
+            ids.add(folder.id);
+            changed = true;
+          }
+        }
+      }
+      return notes.filter((note) => ids.has(note.folderId)).map((note) => note.id);
+    },
+    [folders, notes],
+  );
+
+  const folderSelection = (folderId: string) => {
+    const ids = noteIdsInFolder(folderId);
+    if (ids.length === 0) return { all: false, some: false };
+    const count = ids.filter((id) => selectedIds.includes(id)).length;
+    return { all: count === ids.length, some: count > 0 };
+  };
+
+  const toggleFolderSelected = (folderId: string) => {
+    const ids = noteIdsInFolder(folderId);
+    if (ids.length === 0) return;
+    setSelectedIds((current) => {
+      const all = ids.every((id) => current.includes(id));
+      if (all) return current.filter((id) => !ids.includes(id));
+      return [...new Set([...current, ...ids])];
+    });
+  };
+
+  useEffect(() => {
+    const openSearch = () => {
+      setSearchOpen(true);
+      window.setTimeout(() => searchInputRef.current?.focus(), 40);
+    };
+    window.addEventListener('negar:open-search', openSearch);
+    return () => window.removeEventListener('negar:open-search', openSearch);
+  }, []);
 
   const runBulk = async (body: Record<string, unknown>, successMessage?: string) => {
     if (bulkBusy || selectedIds.length === 0) return;
@@ -280,10 +336,6 @@ export function TreePanel() {
   const pinnedFolders = useMemo(() => folders.filter((folder) => folder.pinned), [folders]);
   const pinnedNotes = useMemo(() => notes.filter((note) => note.pinned), [notes]);
   const hasPinned = pinnedFolders.length > 0 || pinnedNotes.length > 0;
-  const recentNotes = useMemo(
-    () => [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5),
-    [notes],
-  );
 
   /* ------------------------------ actions ------------------------------- */
 
@@ -518,12 +570,12 @@ export function TreePanel() {
   };
 
   const folderIconFor = (folder: FolderDTO, open: boolean) => {
-    if (folder.systemKey === 'daily') return <CalendarDays className="h-4 w-4 shrink-0 text-primary" aria-hidden />;
-    if (folder.systemKey === 'inbox') return <FolderOpen className="h-4 w-4 shrink-0 text-primary" aria-hidden />;
+    if (folder.systemKey === 'daily') return <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />;
+    if (folder.systemKey === 'inbox') return <FolderOpen className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />;
     return open ? (
-      <FolderOpen className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+      <FolderOpen className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
     ) : (
-      <Folder className="h-4 w-4 shrink-0 text-primary/80" aria-hidden />
+      <Folder className="h-3.5 w-3.5 shrink-0 text-primary/80" aria-hidden />
     );
   };
 
@@ -537,6 +589,21 @@ export function TreePanel() {
 
   return (
     <>
+      {!treeVisible ? (
+        <aside className="hidden w-9 shrink-0 flex-col items-center border-e border-line bg-surface py-2 lg:flex">
+          <Tip label={t('toggleTree')}>
+            <button
+              type="button"
+              onClick={() => useUiStore.getState().toggleTree()}
+              aria-label={t('toggleTree')}
+              className="icon-btn icon-btn-sm"
+            >
+              <PanelRight className="h-4 w-4 rtl:block ltr:hidden" aria-hidden />
+              <PanelLeft className="hidden h-4 w-4 ltr:block" aria-hidden />
+            </button>
+          </Tip>
+        </aside>
+      ) : null}
       <aside
         aria-label={t('structure')}
         style={{ '--tree-width': `${treeWidth}px` } as CSSProperties}
@@ -548,88 +615,135 @@ export function TreePanel() {
           mobilePanel === 'tree' ? 'flex' : 'hidden',
         )}
       >
-        {/* Header */}
-        <div className="flex items-center gap-0.5 border-b border-line px-3 py-3">
-          <h2 className="ds-label min-w-0 flex-1 truncate ps-1">
-            {t('structure')}
-          </h2>
-          {canWrite ? (
-            <>
-              <Tip label={t('bulkSelectMode')}>
+        {/* Header: compact icon row; search expands in place */}
+        <div className="flex items-center gap-0.5 border-b border-line px-1.5 py-1.5">
+          <Tip label={t('toggleTree')}>
+            <button
+              type="button"
+              onClick={() => {
+                const ui = useUiStore.getState();
+                if (window.matchMedia('(min-width: 1024px)').matches) ui.toggleTree();
+                else ui.setMobilePanel('none');
+              }}
+              aria-label={t('toggleTree')}
+              className="icon-btn icon-btn-sm"
+            >
+              <PanelRight className="h-4 w-4 rtl:block ltr:hidden" aria-hidden />
+              <PanelLeft className="hidden h-4 w-4 ltr:block" aria-hidden />
+            </button>
+          </Tip>
+          {searchOpen ? (
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute start-2 top-1/2 h-3 w-3 -translate-y-1/2 text-muted" aria-hidden />
+                <input
+                  id="tree-search-input"
+                  ref={searchInputRef}
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder={t('searchPlaceholder')}
+                  aria-label={t('searchPlaceholder')}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      setSearchOpen(false);
+                      setSearchQuery('');
+                      setTagFilter('');
+                    }
+                  }}
+                  className={cn(inputClass, 'h-7 rounded-lg bg-surface-2/50 ps-7 pe-6 text-[12px]')}
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={t('clear')}
+                    className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted hover:text-ink"
+                  >
+                    <X className="h-3 w-3" aria-hidden />
+                  </button>
+                ) : null}
+              </div>
+              <Tip label={t('close')}>
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectMode((value) => !value);
-                    setSelectedIds([]);
-                    setBulkDialog(null);
+                    setSearchOpen(false);
+                    setSearchQuery('');
+                    setTagFilter('');
                   }}
-                  aria-label={t('bulkSelectMode')}
-                  aria-pressed={selectMode}
+                  aria-label={t('close')}
                   className="icon-btn icon-btn-sm"
                 >
-                  <CheckSquare2 className="h-4 w-4" aria-hidden />
+                  <X className="h-4 w-4" aria-hidden />
                 </button>
               </Tip>
-              <Tip label={t('newNote')}>
+            </div>
+          ) : (
+            <>
+              <h2 className="ds-label min-w-0 flex-1 truncate px-1 text-[10.5px]">
+                {t('structure')}
+              </h2>
+              <Tip label={t('search')}>
                 <button
                   type="button"
-                  onClick={() => void handleCreateRootNote()}
-                  disabled={addingNote}
-                  aria-label={t('newNote')}
-                  className="icon-btn icon-btn-sm icon-btn-accent"
-                >
-                  <FilePlus2 className="h-4 w-4" aria-hidden />
-                </button>
-              </Tip>
-              <Tip label={t('newFolder')}>
-                <button
-                  type="button"
-                  onClick={() => setFolderDialog({ mode: 'new-root' })}
-                  aria-label={t('newFolder')}
+                  onClick={() => {
+                    setSearchOpen(true);
+                    window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                  }}
+                  aria-label={t('search')}
                   className="icon-btn icon-btn-sm"
                 >
-                  <FolderPlus className="h-4 w-4" aria-hidden />
+                  <Search className="h-4 w-4" aria-hidden />
                 </button>
               </Tip>
+              {canWrite ? (
+                <>
+                  <Tip label={t('bulkSelectMode')}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectMode((value) => !value);
+                        setSelectedIds([]);
+                        setBulkDialog(null);
+                      }}
+                      aria-label={t('bulkSelectMode')}
+                      aria-pressed={selectMode}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <CheckSquare2 className="h-4 w-4" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('newNote')}>
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateRootNote()}
+                      disabled={addingNote}
+                      aria-label={t('newNote')}
+                      className="icon-btn icon-btn-sm icon-btn-accent"
+                    >
+                      <FilePlus2 className="h-4 w-4" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('newFolder')}>
+                    <button
+                      type="button"
+                      onClick={() => setFolderDialog({ mode: 'new-root' })}
+                      aria-label={t('newFolder')}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <FolderPlus className="h-4 w-4" aria-hidden />
+                    </button>
+                  </Tip>
+                </>
+              ) : null}
             </>
-          ) : null}
-          <Tip label={t('close')}>
-            <button
-              type="button"
-              onClick={() => useUiStore.getState().setMobilePanel('none')}
-              aria-label={t('close')}
-              className="icon-btn icon-btn-sm lg:hidden"
-            >
-              <X className="h-4 w-4" aria-hidden />
-            </button>
-          </Tip>
+          )}
         </div>
 
-        {/* Search & tag filter */}
-        <div className="space-y-2.5 border-b border-line px-3 py-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
-            <input
-              id="tree-search-input"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={t('searchPlaceholder')}
-              aria-label={t('searchPlaceholder')}
-              className={cn(inputClass, 'h-9 rounded-[0.65rem] bg-surface-2/50 ps-8 pe-8 text-xs')}
-            />
-            {searchQuery ? (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label={t('clear')}
-                className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted hover:text-ink"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden />
-              </button>
-            ) : null}
-          </div>
+        {/* Tag filter lives inside the search section */}
+        {searchOpen ? (
           <div
-            className="scrollbar-thin flex items-center gap-1 overflow-x-auto pb-0.5"
+            className="scrollbar-thin flex items-center gap-1 overflow-x-auto border-b border-line px-2 py-1.5"
             role="group"
             aria-label={t('filterByTag')}
           >
@@ -638,7 +752,7 @@ export function TreePanel() {
               aria-pressed={!tagFilter}
               onClick={() => setTagFilter('')}
               className={cn(
-                'shrink-0 rounded-full border px-2.5 py-1 text-[12px] font-medium transition',
+                'shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium transition',
                 !tagFilter
                   ? 'border-primary/40 bg-primary-soft text-primary-strong'
                   : 'border-line bg-surface text-muted hover:border-primary/30 hover:text-ink',
@@ -655,14 +769,14 @@ export function TreePanel() {
                   aria-pressed={active}
                   onClick={() => setTagFilter(active ? '' : tag.id)}
                   className={cn(
-                    'flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition',
+                    'flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition',
                     active
                       ? 'border-primary/40 bg-primary-soft text-primary-strong'
                       : 'border-line bg-surface text-muted hover:border-primary/30 hover:text-ink',
                   )}
                 >
                   <span
-                    className="h-2 w-2 shrink-0 rounded-full"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: tag.color }}
                     aria-hidden
                   />
@@ -671,92 +785,111 @@ export function TreePanel() {
               );
             })}
           </div>
-        </div>
+        ) : null}
 
         {selectMode ? (
-          <div className="border-b border-line bg-primary-soft/30 px-2.5 py-2">
-            <div className="flex items-center justify-between gap-1">
-              <span className="truncate text-[12.5px] font-semibold text-primary-strong">
+          <div className="border-b border-line bg-primary-soft/30 px-2 py-1.5">
+            <div className="flex items-center gap-1">
+              <span className="shrink-0 px-1 text-[11px] font-semibold text-primary-strong">
                 {t('bulkSelectedCount', { count: selectedIds.length })}
               </span>
               {selectedIds.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds([])}
-                  className="rounded px-1.5 py-0.5 text-[12px] font-medium text-muted hover:bg-surface hover:text-ink"
-                >
-                  {t('bulkClear')}
-                </button>
+                <div className="scrollbar-thin flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+                  <Tip label={t('bulkMove')}>
+                    <button
+                      type="button"
+                      disabled={bulkBusy || notes.length === 0}
+                      onClick={() => {
+                        setBulkFolderId(selectedFolderId ?? '');
+                        setBulkDialog('move');
+                      }}
+                      aria-label={t('bulkMove')}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <FolderInput className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('bulkTags')}>
+                    <button
+                      type="button"
+                      disabled={bulkBusy || tags.length === 0}
+                      onClick={() => {
+                        setBulkTagMode('add');
+                        setBulkTagIds([]);
+                        setBulkDialog('tags');
+                      }}
+                      aria-label={t('bulkTags')}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <Tag className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('bulkProperty')}>
+                    <button
+                      type="button"
+                      disabled={bulkBusy || definitions.length === 0}
+                      onClick={() => {
+                        setBulkDefinitionId(definitions[0]?.id ?? '');
+                        setBulkPropValue('');
+                        setBulkDialog('property');
+                      }}
+                      aria-label={t('bulkProperty')}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('bulkExport')}>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void exportSelected('md')}
+                      aria-label={t('bulkExport')}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('bulkExportHtml')}>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void exportSelected('html')}
+                      aria-label={t('bulkExportHtml')}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <FileCode2 className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('bulkDelete')}>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => setBulkDeleteOpen(true)}
+                      aria-label={t('bulkDelete')}
+                      className="icon-btn icon-btn-sm text-danger hover:bg-danger-soft hover:text-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </Tip>
+                  <Tip label={t('bulkClear')}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds([])}
+                      aria-label={t('bulkClear')}
+                      className="icon-btn icon-btn-sm"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </Tip>
+                </div>
               ) : null}
             </div>
-            {selectedIds.length > 0 ? (
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  disabled={bulkBusy || notes.length === 0}
-                  onClick={() => {
-                    setBulkFolderId(selectedFolderId ?? '');
-                    setBulkDialog('move');
-                  }}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
-                >
-                  <FolderInput className="h-3 w-3" aria-hidden /> {t('bulkMove')}
-                </button>
-                <button
-                  type="button"
-                  disabled={bulkBusy || tags.length === 0}
-                  onClick={() => {
-                    setBulkTagMode('add');
-                    setBulkTagIds([]);
-                    setBulkDialog('tags');
-                  }}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
-                >
-                  <Tag className="h-3 w-3" aria-hidden /> {t('bulkTags')}
-                </button>
-                <button
-                  type="button"
-                  disabled={bulkBusy || definitions.length === 0}
-                  onClick={() => {
-                    setBulkDefinitionId(definitions[0]?.id ?? '');
-                    setBulkPropValue('');
-                    setBulkDialog('property');
-                  }}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
-                >
-                  <SlidersHorizontal className="h-3 w-3" aria-hidden /> {t('bulkProperty')}
-                </button>
-                <button
-                  type="button"
-                  disabled={bulkBusy}
-                  onClick={() => void exportSelected('md')}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
-                >
-                  <Download className="h-3 w-3" aria-hidden /> {t('bulkExport')}
-                </button>
-                <button
-                  type="button"
-                  disabled={bulkBusy}
-                  onClick={() => void exportSelected('html')}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface disabled:opacity-45"
-                >
-                  <FileCode2 className="h-3 w-3" aria-hidden /> {t('bulkExportHtml')}
-                </button>
-                <button
-                  type="button"
-                  disabled={bulkBusy}
-                  onClick={() => setBulkDeleteOpen(true)}
-                  className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11.5px] font-medium text-danger transition-colors hover:border-red-300 hover:bg-danger-soft disabled:opacity-45"
-                >
-                  <Trash2 className="h-3 w-3" aria-hidden /> {t('bulkDelete')}
-                </button>
-              </div>
-            ) : null}
           </div>
         ) : null}
 
         {/* Panel body */}
-        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
           {searching ? (
             <div>
               <div className="flex items-center justify-between px-1.5 pb-1.5">
@@ -784,20 +917,36 @@ export function TreePanel() {
                   <button
                     key={result.id}
                     type="button"
-                    onClick={() => openFromPanel(result.id)}
-                    className="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2.5 text-start transition-colors hover:bg-surface-2"
+                    onClick={() => {
+                      const query = searchQuery.trim();
+                      if (query) useUiStore.getState().setSearchTarget({ noteId: result.id, query });
+                      openFromPanel(result.id);
+                    }}
+                    className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-start transition-colors hover:bg-surface-2"
                   >
                     {result.dailyDate ? (
-                      <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+                      <CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
                     ) : (
-                      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
+                      <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium text-ink">
-                        {result.title || t('untitled')}
+                      <span className="flex items-center gap-1">
+                        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">
+                          {result.title || t('untitled')}
+                        </span>
+                        {(result.tags ?? []).slice(0, 2).map((tag) => (
+                          <span
+                            key={tag.id}
+                            className="max-w-[64px] shrink-0 truncate rounded-full border px-1.5 text-[10px] font-medium leading-4"
+                            style={{ borderColor: `${tag.color}55`, backgroundColor: `${tag.color}14`, color: tag.color }}
+                            title={tag.name}
+                          >
+                            {tag.name}
+                          </span>
+                        ))}
                       </span>
                       {result.snippet ? (
-                        <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-5 text-muted">
+                        <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-5 text-muted">
                           {result.snippet}
                         </span>
                       ) : null}
@@ -834,30 +983,30 @@ export function TreePanel() {
             <>
               {/* Pinned section */}
               {hasPinned && !selectMode ? (
-                <div className="ds-card-soft mb-2.5 rounded-xl p-1">
+                <div className="ds-card-soft mb-1.5 rounded-lg p-0.5">
                   <button
                     type="button"
                     onClick={() => toggleTreeSection('pinned')}
                     aria-expanded={treeSections.pinned}
-                    className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-start transition hover:bg-surface"
+                    className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-start transition hover:bg-surface"
                   >
                     <Pin className="h-3 w-3 text-primary" aria-hidden />
-                    <h3 className="ds-label min-w-0 flex-1">
+                    <h3 className="ds-label min-w-0 flex-1 text-[10.5px]">
                       {t('pinnedSection')}
                     </h3>
                     <ChevronDown
-                      className={cn('h-3.5 w-3.5 text-muted transition-transform', !treeSections.pinned && '-rotate-90 rtl:rotate-90')}
+                      className={cn('h-3 w-3 text-muted transition-transform', !treeSections.pinned && '-rotate-90 rtl:rotate-90')}
                       aria-hidden
                     />
                   </button>
                   {treeSections.pinned ? (
-                    <div className="scrollbar-thin max-h-44 space-y-0.5 overflow-y-auto">
+                    <div className="scrollbar-thin max-h-36 space-y-px overflow-y-auto">
                       {pinnedFolders.map((folder) => (
                         <button
                           key={`pin-folder-${folder.id}`}
                           type="button"
                           onClick={() => openPinnedFolder(folder.id)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition-colors hover:bg-surface"
+                          className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-[11.5px] font-medium text-ink transition-colors hover:bg-surface"
                         >
                           {folderIconFor(folder, true)}
                           <span className="min-w-0 flex-1 truncate">{folder.name}</span>
@@ -869,7 +1018,7 @@ export function TreePanel() {
                           key={`pin-note-${note.id}`}
                           type="button"
                           onClick={() => openFromPanel(note.id)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition-colors hover:bg-surface"
+                          className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-[11.5px] font-medium text-ink transition-colors hover:bg-surface"
                         >
                           {note.dailyDate ? (
                             <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
@@ -878,48 +1027,6 @@ export function TreePanel() {
                           )}
                           <span className="min-w-0 flex-1 truncate">{note.title || t('untitled')}</span>
                           {note.favorite ? <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden /> : null}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {/* Recently edited section */}
-              {!selectMode && recentNotes.length > 0 ? (
-                <div className="ds-card-soft mb-2.5 rounded-xl p-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleTreeSection('recent')}
-                    aria-expanded={treeSections.recent}
-                    className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-start transition hover:bg-surface"
-                  >
-                    <Clock3 className="h-3 w-3 text-primary" aria-hidden />
-                    <h3 className="ds-label min-w-0 flex-1">
-                      {t('recentSection')}
-                    </h3>
-                    <ChevronDown
-                      className={cn('h-3.5 w-3.5 text-muted transition-transform', !treeSections.recent && '-rotate-90 rtl:rotate-90')}
-                      aria-hidden
-                    />
-                  </button>
-                  {treeSections.recent ? (
-                    <div className="space-y-0.5">
-                      {recentNotes.map((note) => (
-                        <button
-                          key={`recent-${note.id}`}
-                          type="button"
-                          onClick={() => openFromPanel(note.id)}
-                          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-medium text-ink transition-colors hover:bg-surface"
-                        >
-                          {note.icon ? (
-                            <span className="shrink-0 text-[14px] leading-none">{note.icon}</span>
-                          ) : note.dailyDate ? (
-                            <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-                          ) : (
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
-                          )}
-                          <span className="min-w-0 flex-1 truncate">{note.title || t('untitled')}</span>
                         </button>
                       ))}
                     </div>
@@ -937,6 +1044,7 @@ export function TreePanel() {
                   if (row.kind === 'folder') {
                     const open = !collapsedFolders[row.folder.id];
                     const ChevronIcon = isRtl ? ChevronLeft : ChevronRight;
+                    const selection = selectMode ? folderSelection(row.folder.id) : { all: false, some: false };
                     return (
                       <div
                         key={key}
@@ -949,12 +1057,12 @@ export function TreePanel() {
                         onDragOver={(event) => handleDragOver(event, row)}
                         onDrop={(event) => handleRowDrop(event, row)}
                         className={cn(
-                          'group relative flex items-center gap-0.5 rounded-lg pe-0.5 transition-colors',
+                          'group relative flex items-center gap-0.5 rounded-md pe-0.5 transition-colors',
                           selectedFolderId === row.folder.id ? 'bg-surface-2 font-semibold' : 'hover:bg-surface-2/70',
                           dragActive && 'opacity-45',
                           drop === 'inside' && 'bg-primary-soft ring-2 ring-primary/40',
                         )}
-                        style={{ paddingInlineStart: `${row.depth * 14 + 2}px` }}
+                        style={{ paddingInlineStart: `${row.depth * 12 + 2}px` }}
                       >
                         {drop === 'before' ? (
                           <span className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded-full bg-primary" aria-hidden />
@@ -962,29 +1070,46 @@ export function TreePanel() {
                         {drop === 'after' ? (
                           <span className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden />
                         ) : null}
+                        {selectMode ? (
+                          <input
+                            type="checkbox"
+                            data-no-drag
+                            checked={selection.all}
+                            ref={(element) => {
+                              if (element) element.indeterminate = selection.some && !selection.all;
+                            }}
+                            onChange={() => toggleFolderSelected(row.folder.id)}
+                            aria-label={row.folder.name}
+                            className="ms-1 h-3 w-3 shrink-0 accent-[var(--color-primary,#0f766e)]"
+                          />
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => toggleCollapsed(row.folder.id)}
                           aria-label={open ? t('collapseFolder') : t('expandFolder')}
                           aria-expanded={open}
                           className={cn(
-                            'flex h-7 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-ink',
+                            'flex h-6 w-5 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-ink',
                             !row.hasChildren && 'opacity-35',
                           )}
                         >
-                          {open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronIcon className="h-3.5 w-3.5" aria-hidden />}
+                          {open ? <ChevronDown className="h-3 w-3" aria-hidden /> : <ChevronIcon className="h-3 w-3" aria-hidden />}
                         </button>
                         <button
                           type="button"
                           data-no-drag
                           draggable={false}
                           onClick={() => {
+                            if (selectMode) {
+                              toggleFolderSelected(row.folder.id);
+                              return;
+                            }
                             selectFolder(row.folder.id);
                             // Selecting a folder keeps it open; the chevron button toggles collapse.
                             setCollapsed(row.folder.id, false);
                           }}
                           onDoubleClick={() => openPinnedFolder(row.folder.id)}
-                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 text-start text-[13px] font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 text-start text-[12px] font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                         >
                           {folderIconFor(row.folder, open)}
                           <span className="min-w-0 flex-1 truncate">{row.folder.name}</span>
@@ -997,9 +1122,9 @@ export function TreePanel() {
                               data-no-drag
                               draggable={false}
                               aria-label={`${t('more')}: ${row.folder.name}`}
-                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted opacity-60 transition hover:bg-surface hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 group-hover:opacity-100 sm:opacity-0"
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted opacity-60 transition hover:bg-surface hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 group-hover:opacity-100 sm:opacity-0"
                             >
-                              <MoreHorizontal className="h-4 w-4" aria-hidden />
+                              <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start">
@@ -1059,12 +1184,13 @@ export function TreePanel() {
                       onDragOver={(event) => handleDragOver(event, row)}
                       onDrop={(event) => handleRowDrop(event, row)}
                       className={cn(
-                        'group relative flex items-center gap-0.5 rounded-lg ps-5 pe-0.5 transition-colors',
+                        'group relative flex items-center gap-0.5 rounded-md pe-0.5 transition-colors',
                         activeNoteId === row.note.id ? 'bg-primary-soft' : 'hover:bg-surface-2/70',
+                        selectMode && selectedIds.includes(row.note.id) && 'bg-primary-soft/60',
                         dragActive && 'opacity-45',
                         drop === 'inside' && 'bg-primary-soft ring-2 ring-primary/40',
                       )}
-                      style={{ paddingInlineStart: `${row.depth * 14 + 22}px` }}
+                      style={{ paddingInlineStart: `${row.depth * 12 + 20}px` }}
                     >
                       {drop === 'before' ? (
                         <span className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded-full bg-primary" aria-hidden />
@@ -1079,7 +1205,7 @@ export function TreePanel() {
                           checked={selectedIds.includes(row.note.id)}
                           onChange={() => toggleSelected(row.note.id)}
                           aria-label={row.note.title || t('untitled')}
-                          className="ms-1 h-3.5 w-3.5 shrink-0 accent-[var(--color-primary,#0f766e)]"
+                          className="ms-1 h-3 w-3 shrink-0 accent-[var(--color-primary,#0f766e)]"
                         />
                       ) : null}
                       <button
@@ -1087,11 +1213,11 @@ export function TreePanel() {
                         data-no-drag
                         draggable={false}
                         onClick={() => (selectMode ? toggleSelected(row.note.id) : openFromPanel(row.note.id))}
-                        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 text-start text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 text-start text-[12px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
                         title={row.note.title || t('untitled')}
                       >
                         {row.note.icon ? (
-                          <span className="shrink-0 text-sm leading-none" aria-hidden>{row.note.icon}</span>
+                          <NoteIcon icon={row.note.icon} size="xs" />
                         ) : row.note.dailyDate ? (
                           <CalendarDays className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
                         ) : (
@@ -1100,6 +1226,17 @@ export function TreePanel() {
                         <span className={cn('min-w-0 flex-1 truncate', activeNoteId === row.note.id && 'font-semibold')}>
                           {row.note.title || t('untitled')}
                         </span>
+                        {(row.note.tags ?? []).slice(0, 2).map((tag) => (
+                          <span
+                            key={tag.id}
+                            className="hidden max-w-[68px] shrink-0 items-center gap-1 truncate rounded-full border px-1.5 text-[10px] font-medium leading-4 sm:inline-flex"
+                            style={{ borderColor: `${tag.color}55`, backgroundColor: `${tag.color}14`, color: tag.color }}
+                            title={tag.name}
+                          >
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
+                            <span className="truncate">{tag.name}</span>
+                          </span>
+                        ))}
                         {row.note.favorite ? (
                           <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden />
                         ) : null}
@@ -1112,9 +1249,9 @@ export function TreePanel() {
                             data-no-drag
                             draggable={false}
                             aria-label={`${t('more')}: ${row.note.title}`}
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted opacity-60 transition hover:bg-surface hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 group-hover:opacity-100 sm:opacity-0"
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted opacity-60 transition hover:bg-surface hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 group-hover:opacity-100 sm:opacity-0"
                           >
-                            <MoreHorizontal className="h-4 w-4" aria-hidden />
+                            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start">
@@ -1209,9 +1346,38 @@ export function TreePanel() {
           )}
         </div>
 
-        <div className="hidden shrink-0 items-center gap-1.5 border-t border-line px-3 py-2 text-[12px] text-muted lg:flex">
-          <GripVertical className="h-3 w-3" aria-hidden />
-          {t('dragHint')}
+        <div className="flex shrink-0 items-center justify-between gap-1 border-t border-line px-1.5 py-1">
+          <ReminderBell />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" aria-label={t('moreMenu')} className="icon-btn icon-btn-sm">
+                <MoreHorizontal className="h-4 w-4" aria-hidden />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-48">
+              {canWrite ? (
+                <>
+                  <DropdownMenuItem icon={<LayoutTemplate className="h-4 w-4" />} onSelect={() => onOpenDialog('templates')}>
+                    {t('templates')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem icon={<CalendarDays className="h-4 w-4" />} onSelect={() => onOpenDialog('daily')}>
+                    {t('dailyNotes')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem icon={<Tags className="h-4 w-4" />} onSelect={() => onOpenDialog('tags')}>
+                    {t('tagsManager')}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+              <DropdownMenuItem icon={<Trash2 className="h-4 w-4" />} onSelect={() => onOpenDialog('trash')}>
+                {t('trash')}
+                {trashCount > 0 ? (
+                  <span className="ms-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-surface-2 px-1 text-[10px] font-semibold text-muted">
+                    {trashCount}
+                  </span>
+                ) : null}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </aside>
 
