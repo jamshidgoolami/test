@@ -34,6 +34,9 @@ export function installProcessHandlers({ shutdown, server, port }) {
   });
 
   server.on('error', (err) => {
+    // خطای listen در زمان راه‌اندازی توسط server-lifecycle مدیریت می‌شود
+    // (از جمله پشتیبان EACCES)؛ اینجا فقط خطاهای پس از listen را می‌گیریم.
+    if (!server.listening && err?.syscall === 'listen') return;
     if (err.code === 'EADDRINUSE') {
       console.error(`\n  پورت ${port} در حال استفاده است. پورت دیگری را با PORT=… تنظیم کنید.`);
     } else {

@@ -27,6 +27,50 @@ import { mountFrontend } from './app.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 
+/** یک‌بار listen و انتظار برای listening یا error (بدون باقی‌ماندن listener). */
+function listenOnce(server, port, host) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      server.off('error', onError);
+      server.off('listening', onListening);
+    };
+    const onError = (err) => {
+      cleanup();
+      reject(err);
+    };
+    const onListening = () => {
+      cleanup();
+      resolve();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, host);
+  });
+}
+
+/**
+ * گوش‌دادن به پورت با پشتیبان برای EACCES.
+ * در ویندوز پورت‌هایی که Hyper-V/WinNAT رزرو کرده هنگام bind خطای EACCES
+ * می‌دهند. در این حالت یک پورت آزاد از سیستم‌عامل (port=0) گرفته می‌شود تا
+ * سرویس بالا بیاید و آدرس واقعی چاپ شود؛ خطاهای دیگر (مثل EADDRINUSE) بدون
+ * تغییر به لایهٔ بالا برمی‌گردند.
+ * @returns {Promise<{port:number, fallback:boolean}>}
+ */
+export async function listenWithPortFallback(server, { host, port }) {
+  try {
+    await listenOnce(server, port, host);
+    return { port, fallback: false };
+  } catch (err) {
+    if (err?.code !== 'EACCES') throw err;
+    console.warn(`\n  پورت ${port} توسط ویندوز رزرو شده است (EACCES)؛ یک پورت آزاد دیگر انتخاب می‌شود…`);
+    await listenOnce(server, 0, host);
+    const addr = server.address();
+    const picked = addr && typeof addr === 'object' ? addr.port : 0;
+    console.warn(`  سرویس روی پورت ${picked} راه‌اندازی شد. برای پورت ثابت، مقدار PORT را به پورت آزاد دیگری بدهید.\n`);
+    return { port: picked, fallback: true };
+  }
+}
+
 /**
  * گواهی TLS فقط از مسیرهای پیکربندی‌شده خوانده می‌شود؛ نبود فایل یا
  * تنظیم ناقص باید Startup را متوقف کند، نه اینکه بی‌صدا روی HTTP بیفتد.
@@ -93,26 +137,40 @@ export function createServerRuntime({ app, tlsState = { enabled: false, files: n
   async function start() {
     await mountFrontend({ app, server, root: ROOT, dev: config.dev });
 
-    server.listen(config.port, config.host, () => {
-      const addr = server.address();
-      console.log(`\n  NetWatch  ▸  ${scheme}://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${addr.port}`);
-      console.log(`  حالت: ${config.dev ? 'توسعه (Vite + HMR)' : 'تولیدی'}   |   پایگاه‌داده: ${DB_PATH}`);
-      console.log(`  موتور مانیتورینگ: ${getSettings().engine_mode}`);
-      if (tlsState.enabled) {
-        console.log(`  HTTPS فعال است   |   گواهی: ${tlsState.files.certPath}`);
-        if (!tlsState.files.caPath) {
-          console.log('  توجه: فایل ca.crt پیدا نشد؛ کلاینت‌ها ممکن است خطای اعتماد گواهی بگیرند.');
-        }
+    let effectivePort = config.port;
+    try {
+      const listened = await listenWithPortFallback(server, { host: config.host, port: config.port });
+      effectivePort = listened.port;
+    } catch (err) {
+      if (err?.code === 'EADDRINUSE') {
+        console.error(`\n  پورت ${config.port} در حال استفاده است. پورت دیگری را با PORT=… تنظیم کنید.`);
+      } else {
+        console.error('\n  خطای سرور HTTP:', err?.message || err);
       }
-      console.log('');
-      logEvent('info', 'server_listen', {
-        host: config.host,
-        port: addr.port,
-        dev: config.dev,
-        tls: tlsState.enabled,
-        dbPath: DB_PATH,
-        engineMode: getSettings().engine_mode,
-      });
+      err.startupHandled = true;
+      throw err;
+    }
+
+    const addr = server.address();
+    const shownPort = addr && typeof addr === 'object' ? addr.port : effectivePort;
+    console.log(`\n  NetWatch  ▸  ${scheme}://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${shownPort}`);
+    console.log(`  حالت: ${config.dev ? 'توسعه (Vite + HMR)' : 'تولیدی'}   |   پایگاه‌داده: ${DB_PATH}`);
+    console.log(`  موتور مانیتورینگ: ${getSettings().engine_mode}`);
+    if (tlsState.enabled) {
+      console.log(`  HTTPS فعال است   |   گواهی: ${tlsState.files.certPath}`);
+      if (!tlsState.files.caPath) {
+        console.log('  توجه: فایل ca.crt پیدا نشد؛ کلاینت‌ها ممکن است خطای اعتماد گواهی بگیرند.');
+      }
+    }
+    console.log('');
+    logEvent('info', 'server_listen', {
+      host: config.host,
+      port: shownPort,
+      configuredPort: config.port,
+      dev: config.dev,
+      tls: tlsState.enabled,
+      dbPath: DB_PATH,
+      engineMode: getSettings().engine_mode,
     });
 
     // HTTP → HTTPS: کاربران با تایپ آدرس بدون https هم به نسخهٔ امن می‌رسند
@@ -120,13 +178,13 @@ export function createServerRuntime({ app, tlsState = { enabled: false, files: n
     if (tlsState.enabled && redirectPort) {
       redirectServer = http.createServer((req, res) => {
         const host = String(req.headers.host || '').split(':')[0] || config.host;
-        const target = `${scheme}://${host}${Number(config.port) === 443 ? '' : `:${config.port}`}${req.url || '/'}`;
+        const target = `${scheme}://${host}${Number(shownPort) === 443 ? '' : `:${shownPort}`}${req.url || '/'}`;
         res.writeHead(308, { Location: target, 'Cache-Control': 'no-store' });
         res.end();
       });
       redirectServer.listen(redirectPort, config.host, () => {
         console.log(`  ریدایرکت HTTP → HTTPS روی پورت ${redirectPort} فعال است.\n`);
-        logEvent('info', 'http_redirect_listen', { host: config.host, port: redirectPort, targetPort: config.port });
+        logEvent('info', 'http_redirect_listen', { host: config.host, port: redirectPort, targetPort: shownPort });
       });
       redirectServer.on('error', (err) => {
         console.error(`  خطای ریدایرکت HTTP (پورت ${redirectPort}): ${err.message}\n`);

@@ -424,6 +424,35 @@ export function createInitialAdmin({ username, password, confirmPassword, displa
   return user;
 }
 
+/**
+ * بازنشانی رمز یک حساب مدیر از ابزار محلی نصب/تنظیمات (نه از API شبکه).
+ * سیاست رمز همانند ساخت کاربر اعمال می‌شود، شمارندهٔ قفل پاک می‌شود و
+ * همهٔ نشست‌های فعال آن کاربر باطل می‌گردند. رمز خام هرگز لاگ نمی‌شود.
+ */
+export function resetAdminPassword({ username, password, displayName } = {}) {
+  const name = String(username || '').trim();
+  if (!name) throw Object.assign(new Error('نام کاربری مدیر الزامی است.'), { status: 400 });
+  if (!password) throw Object.assign(new Error('رمز عبور الزامی است.'), { status: 400 });
+  const row = findUserByUsername(name);
+  if (!row || normalizeRole(row.role) !== 'admin') {
+    throw Object.assign(new Error('حساب مدیر با این نام کاربری پیدا نشد.'), { status: 404 });
+  }
+  assertPassword(password, { username: row.username, policy: AUTH });
+  const now = Date.now();
+  const user = transaction(
+    () => {
+      db.prepare(
+        'UPDATE users SET password_hash = ?, failed_login_count = 0, locked_until = NULL, password_changed_at = ?, updated_at = ? WHERE id = ?'
+      ).run(hashPassword(password), now, now, row.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
+      return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(row.id));
+    },
+    { label: 'auth.reset_admin_password' }
+  );
+  logEvent('warn', 'admin_password_reset', { username: user.username, method: 'local_tool' });
+  return user;
+}
+
 /* ------------------------------------------------------------------ */
 /* مسیرهای /api/auth                                                   */
 /* ------------------------------------------------------------------ */
@@ -769,6 +798,7 @@ export default {
   requireAuth,
   csrfGuard,
   createInitialAdmin,
+  resetAdminPassword,
   initialSetupRequired,
   startSessionSweeper,
   stopSessionSweeper,

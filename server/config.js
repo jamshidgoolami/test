@@ -22,6 +22,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeCidrList } from './net-policy.js';
+import { resolveConfigEnv } from './config-file.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -283,6 +284,8 @@ export function createConfig(env = process.env, { dev = false } = {}) {
     rateLimit,
     probe,
     sse,
+    // شنوندهٔ کوچک کنترل فقط روی 127.0.0.1 برای توقف نرم از نصب‌کننده/بروزرسان
+    controlEnabled: String(env.NETWATCH_CONTROL ?? '1') !== '0',
     errors,
     warnings,
   };
@@ -326,9 +329,16 @@ export function configSummary(cfg) {
   };
 }
 
-const singleton = createConfig(process.env, {
+// فایل تنظیمات نصب (در صورت وجود) قبل از ساخت پیکربندی خوانده می‌شود؛
+// کلیدهای آن بر متغیر محیطی اولویت دارند.
+const fileResolution = resolveConfigEnv(process.env, { root: ROOT });
+if (fileResolution.errors.length) throw new ConfigError(fileResolution.errors);
+
+const singleton = createConfig(fileResolution.env, {
   dev: process.argv.includes('--dev') || process.env.NODE_ENV === 'development',
 });
+singleton.configPath = fileResolution.path;
+singleton.warnings.push(...fileResolution.warnings);
 
 // پیکربندی نامعتبر حیاتی: توقف پیش از هر اتصال/نوشتن. پیام خطا بدون افشای
 // مقادیر حساس است (فقط نام کلید و بازهٔ مجاز).

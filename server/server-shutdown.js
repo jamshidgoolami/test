@@ -26,6 +26,7 @@ import { stopSampling } from './metrics.js';
  * @param {() => import('node:http').Server | null} options.getRedirectServer
  * @param {number} [options.graceMs]
  * @param {(code: number) => void} [options.exit]
+ * @param {() => void} [options.extraClose] بستن منابع اضافه (مثل شنوندهٔ کنترل) پیش از خروج
  */
 export function createShutdown({
   server,
@@ -33,6 +34,7 @@ export function createShutdown({
   getRedirectServer,
   graceMs = config.shutdownTimeoutMs,
   exit = process.exit,
+  extraClose = null,
 }) {
   let shuttingDown = false;
   let finished = false;
@@ -131,6 +133,9 @@ export function createShutdown({
     } catch {}
     try {
       db.close();
+    } catch {}
+    try {
+      extraClose?.();
     } catch {}
     logEvent('info', 'shutdown_done', { code });
     exit(code);

@@ -1,0 +1,7 @@
+{
+  "name": "netping-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NetWatch installer test fixture (not the real app)"
+}

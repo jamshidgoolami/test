@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NetWatch Setup — نصب و بروزرسانی</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <h1>NetWatch Setup</h1>
+        <p class="muted">نصب، بروزرسانی و تنظیمات آفلاین — ویندوز ۶۴بیتی</p>
+      </div>
+      <div class="meta">
+        <span id="versionBadge" class="badge">نسخه —</span>
+        <span id="platformBadge" class="badge">—</span>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="install" role="tab">۱. نصب تازه</button>
+      <button class="tab" data-tab="update" role="tab">۲. بروزرسانی</button>
+      <button class="tab" data-tab="manage" role="tab">۳. تنظیمات، تعمیر و حذف</button>
+      <button id="closeBtn" class="tab ghost" type="button">بستن ویزارد</button>
+    </nav>
+
+    <main>
+      <section id="alert" class="alert hidden" role="alert"></section>
+
+      <section id="tab-install" class="panel active">
+        <div class="stepper">
+          <div class="step" data-step="1">مسیرها</div>
+          <div class="step" data-step="2">حساب مدیر</div>
+          <div class="step" data-step="3">شبکه</div>
+          <div class="step" data-step="4">HTTPS</div>
+          <div class="step" data-step="5">مرور و نصب</div>
+        </div>
+
+        <form id="installForm" autocomplete="off">
+          <fieldset class="card step-page" data-page="1">
+            <legend>۱. مسیر نصب و مسیر داده</legend>
+            <label>مسیر نصب برنامه
+              <input id="installDir" name="installDir" dir="ltr" required />
+            </label>
+            <div class="row">
+              <button type="button" id="checkInstallPaths" class="btn secondary">بررسی مسیرها</button>
+              <span id="installPathNote" class="note"></span>
+            </div>
+            <p id="existingDataWrap" class="notice hidden">
+              <label class="inline"><input type="checkbox" id="ackExistingData" /> در مسیر داده پایگاه‌دادهٔ موجود است؛ از همان داده استفاده شود (حساب‌های فعلی حفظ می‌شوند).</label>
+            </p>
+            <label>مسیر ذخیرهٔ داده‌ها (پایگاه‌داده، پشتیبان‌ها، نقشه‌ها)
+              <input id="dataDir" name="dataDir" dir="ltr" required />
+            </label>
+            <p class="help">پیشنهاد: مسیر داده را جدا از پوشهٔ برنامه بگذارید تا بروزرسانی هیچ‌وقت به آن دست نزند.</p>
+          </fieldset>
+
+          <fieldset class="card step-page hidden" data-page="2">
+            <legend>۲. حساب مدیر</legend>
+            <p class="help">رمز فقط هش می‌شود و در فایل تنظیمات، لاگ یا متغیر محیطی ذخیره نمی‌شود. اگر دادهٔ موجود از قبل حساب داشته باشد، این بخش نادیده گرفته می‌شود.</p>
+            <label>نام کاربری مدیر
+              <input id="adminUsername" dir="ltr" value="admin" required />
+            </label>
+            <label>نام نمایشی (اختیاری)
+              <input id="adminDisplayName" value="مدیر سامانه" />
+            </label>
+            <div class="grid2">
+              <label>رمز عبور
+                <input id="adminPassword" type="password" dir="ltr" autocomplete="new-password" required />
+              </label>
+              <label>تکرار رمز عبور
+                <input id="adminPassword2" type="password" dir="ltr" autocomplete="new-password" required />
+              </label>
+            </div>
+            <p class="help">حداقل ۱۲ نویسه با حداقل سه دسته از حروف کوچک، بزرگ، رقم و نماد (یا عبارت ۲۰ نویسه‌ای).</p>
+            <p id="passwordNote" class="note"></p>
+          </fieldset>
+
+          <fieldset class="card step-page hidden" data-page="3">
+            <legend>۳. شبکه و آدرس شنود</legend>
+            <label>آدرس شنود
+              <select id="hostSelect">
+                <option value="127.0.0.1">فقط همین کامپیوتر (127.0.0.1)</option>
+                <option value="0.0.0.0">شبکهٔ داخلی — همهٔ کارت‌های شبکه (0.0.0.0)</option>
+                <option value="custom">آدرس دلخواه (IP یا نام میزبان)</option>
+              </select>
+            </label>
+            <label id="customHostWrap" class="hidden">آدرس دلخواه
+              <input id="hostCustom" dir="ltr" placeholder="192.168.10.20" />
+            </label>
+            <div class="grid2">
+              <label>پورت برنامه
+                <input id="port" type="number" dir="ltr" min="1" max="65535" value="8787" required />
+              </label>
+              <label>پورت ریدایرکت HTTP → HTTPS (۰ = خاموش)
+                <input id="httpPort" type="number" dir="ltr" min="0" max="65535" value="0" />
+              </label>
+            </div>
+            <div class="row">
+              <button type="button" id="checkPortBtn" class="btn secondary">بررسی پورت</button>
+              <span id="portNote" class="note"></span>
+            </div>
+            <label>محدودهٔ IPهای مجاز برای API مدیریتی (اختیاری، مثلاً 192.168.10.0/24)
+              <input id="adminCidrs" dir="ltr" placeholder="خالی = بدون محدودیت شبکه‌ای" />
+            </label>
+            <label class="inline"><input type="checkbox" id="firewall" /> ساخت قاعدهٔ فایروال ویندوز فقط برای شبکهٔ محلی (Private/Domain و LocalSubnet)</label>
+            <label class="inline"><input type="checkbox" id="seedDemo" /> بارگذاری دادهٔ نمونه در نصب تازه (برای نصب واقعی خاموش بماند)</label>
+            <p id="lanInfo" class="help"></p>
+          </fieldset>
+
+          <fieldset class="card step-page hidden" data-page="4">
+            <legend>۴. HTTPS بدون اینترنت</legend>
+            <label class="inline"><input type="checkbox" id="useTls" checked /> فعال‌کردن HTTPS با CA محلی و گواهی سرور</label>
+            <p class="help">گواهی‌ها با crypto داخلی Node ساخته می‌شوند؛ OpenSSL و اینترنت لازم نیست. اگر شبکهٔ داخلی انتخاب شود HTTPS توصیه می‌شود.</p>
+            <label>مسیر ذخیرهٔ گواهی‌ها
+              <input id="tlsDir" dir="ltr" />
+            </label>
+            <label>نام‌ها و IPهای اضافه برای گواهی (هر کدام در یک خط یا با کاما)
+              <textarea id="tlsNames" dir="ltr" rows="3"></textarea>
+            </label>
+            <p class="help">localhost، 127.0.0.1، ::1، نام کامپیوتر و IPهای فعلی شبکه به‌طور خودکار اضافه می‌شوند.</p>
+            <label class="inline"><input type="checkbox" id="trustCa" checked /> CA محلی همین حالا در مخزن اعتماد این کامپیوتر نصب شود (پیشنهادی)</label>
+            <label>محدودهٔ اعتماد
+              <select id="trustScope">
+                <option value="user">فقط کاربر جاری (بدون UAC)</option>
+                <option value="machine">کل کامپیوتر (نیاز به تأیید UAC)</option>
+              </select>
+            </label>
+            <p class="help">اگر این گزینه را خاموش بگذارید و هشدار گواهی را در Chrome/Edge رد کنید، ممکن است صفحهٔ برنامه ناقص بارگذاری شود و روی «در حال آماده‌سازی…» بماند. اعتماد در کلاینت‌های دیگر جداگانه انجام می‌شود؛ فایل ca.crt و راهنما پس از نصب در دسترس است.</p>
+          </fieldset>
+
+          <fieldset class="card step-page hidden" data-page="5">
+            <legend>۵. مرور و نصب</legend>
+            <pre id="installSummary" class="summary"></pre>
+            <p class="help">هیچ چیزی به اینترنت فرستاده نمی‌شود. اگر مرحله‌ای شکست بخورد، فایل‌های نیمه‌کاره پاک می‌شوند.</p>
+          </fieldset>
+
+          <div class="navbtns">
+            <button type="button" id="prevStep" class="btn secondary">مرحلهٔ قبل</button>
+            <button type="button" id="nextStep" class="btn primary">مرحلهٔ بعد</button>
+            <button type="submit" id="installSubmit" class="btn primary hidden">شروع نصب</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="tab-update" class="panel">
+        <div class="card">
+          <h2>بروزرسانی نصب موجود</h2>
+          <p class="help">ابتدا برنامه به‌صورت نرم متوقف می‌شود، از پایگاه‌داده پشتیبان تأییدشده گرفته می‌شود، کد جدید جایگزین می‌گردد و در صورت خطا نسخهٔ قبلی خودکار برمی‌گردد. داده، تنظیمات، گواهی‌ها و رمز مدیر دست‌نخورده می‌مانند.</p>
+          <label>مسیر نصب فعلی
+            <input id="updateDir" dir="ltr" list="installedList" />
+            <datalist id="installedList"></datalist>
+          </label>
+          <div class="row">
+            <button type="button" id="updateInspectBtn" class="btn secondary">بررسی نصب</button>
+            <span id="updateNote" class="note"></span>
+          </div>
+          <pre id="updateSummary" class="summary"></pre>
+          <button type="button" id="updateBtn" class="btn primary">شروع بروزرسانی</button>
+        </div>
+      </section>
+
+      <section id="tab-manage" class="panel">
+        <div class="card">
+          <h2>تنظیمات و تعمیر نصب</h2>
+          <label>مسیر نصب
+            <input id="manageDir" dir="ltr" list="installedList" />
+          </label>
+          <div class="row">
+            <button type="button" id="manageInspectBtn" class="btn secondary">بارگذاری تنظیمات</button>
+            <button type="button" id="manageCaBtn" class="btn secondary">دانلود ca.crt</button>
+            <span id="manageNote" class="note"></span>
+          </div>
+        </div>
+
+        <form id="manageForm" class="card" autocomplete="off">
+          <h3>شبکه و HTTPS</h3>
+          <div class="grid2">
+            <label>آدرس شنود
+              <input id="mgrHost" dir="ltr" />
+            </label>
+            <label>پورت
+              <input id="mgrPort" type="number" dir="ltr" min="1" max="65535" />
+            </label>
+            <label>پورت ریدایرکت HTTP (۰ = خاموش)
+              <input id="mgrHttpPort" type="number" dir="ltr" min="0" max="65535" />
+            </label>
+            <label>محدودهٔ IP مدیر (اختیاری)
+              <input id="mgrAdminCidrs" dir="ltr" />
+            </label>
+            <label>مسیر داده
+              <input id="mgrDataDir" dir="ltr" />
+            </label>
+            <label>مسیر گواهی‌ها
+              <input id="mgrTlsDir" dir="ltr" />
+            </label>
+          </div>
+          <p class="help">تغییر مسیر داده، محتویات پوشهٔ قبلی را کپی می‌کند و پوشهٔ قبلی را پاک نمی‌کند. تغییر آدرس شنود در حالت HTTPS، گواهی را با نام‌های جدید بازسازی می‌کند.</p>
+          <label class="inline"><input type="checkbox" id="mgrUseTls" /> HTTPS فعال باشد</label>
+          <label class="inline"><input type="checkbox" id="mgrRenewTls" /> گواهی سرور با نام‌های زیر بازسازی شود (CA حفظ می‌شود)</label>
+          <label class="inline"><input type="checkbox" id="mgrNewCa" /> ساخت CA تازه (همهٔ کلاینت‌ها باید ca.crt جدید را نصب کنند)</label>
+          <label>نام‌ها و IPهای اضافهٔ گواهی
+            <textarea id="mgrTlsNames" dir="ltr" rows="2"></textarea>
+          </label>
+          <label class="inline"><input type="checkbox" id="mgrFirewall" /> قاعدهٔ فایروال ویندوز برای پورت‌ها فعال باشد</label>
+          <label>اعتماد CA در این کامپیوتر
+            <select id="mgrTrust">
+              <option value="">بدون تغییر</option>
+              <option value="add-user">افزودن به مخزن کاربر جاری</option>
+              <option value="add-machine">افزودن به مخزن کل کامپیوتر (UAC)</option>
+              <option value="remove-user">حذف از مخزن کاربر جاری</option>
+              <option value="remove-machine">حذف از مخزن کل کامپیوتر (UAC)</option>
+            </select>
+          </label>
+
+          <h3>تغییر رمز مدیر</h3>
+          <div class="grid2">
+            <label>نام کاربری مدیر
+              <input id="mgrAdminUser" dir="ltr" value="admin" />
+            </label>
+            <label>رمز عبور جدید (خالی = بدون تغییر)
+              <input id="mgrAdminPassword" type="password" dir="ltr" autocomplete="new-password" />
+            </label>
+          </div>
+          <button type="submit" id="manageSubmit" class="btn primary">ذخیره و اعمال تنظیمات</button>
+        </form>
+
+        <div class="card">
+          <h3>بازگشت به نسخهٔ قبل</h3>
+          <p class="help">ابتدا از وضعیت فعلی پشتیبان گرفته می‌شود، سپس کد نسخهٔ قبلی جایگزین و برنامه دوباره اجرا می‌شود.</p>
+          <button type="button" id="rollbackBtn" class="btn secondary">بازگشت به نسخهٔ قبل</button>
+        </div>
+
+        <div class="card danger-zone">
+          <h3>حذف برنامه</h3>
+          <label class="inline"><input type="checkbox" id="uninstallData" /> داده‌های برنامه (پایگاه‌داده، پشتیبان‌ها، گواهی‌ها) هم حذف شوند</label>
+          <label class="inline"><input type="checkbox" id="uninstallConfirm" /> حذف برنامه را تأیید می‌کنم</label>
+          <button type="button" id="uninstallBtn" class="btn danger">حذف برنامه</button>
+        </div>
+      </section>
+
+      <section class="card logcard">
+        <div class="row space">
+          <h2>پیشرفت و گزارش</h2>
+          <button type="button" id="clearLogBtn" class="btn small secondary">پاک‌کردن نمایش</button>
+        </div>
+        <div id="steps" class="runsteps"></div>
+        <pre id="log" class="log" aria-live="polite"></pre>
+        <div id="resultBox" class="result hidden"></div>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

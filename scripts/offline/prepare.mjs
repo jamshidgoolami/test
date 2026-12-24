@@ -122,13 +122,32 @@ function dirSize(target) {
 
 const human = (n) => (n > 1024 * 1024 * 1024 ? `${(n / 1024 ** 3).toFixed(2)} GiB` : `${(n / 1024 ** 2).toFixed(1)} MiB`);
 
+/**
+ * حذف پوشه با تلاش دوباره؛ روی macOS گاهی fs.rmSync برای درخت بزرگ
+ * node_modules خطای ENOTEMPTY می‌دهد. در صورت شکست، rm -rf استفاده می‌شود.
+ */
+function removeDir(target) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      fs.rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      return;
+    } catch (e) {
+      if (attempt === 3) console.warn(`[offline-prepare] حذف ${path.basename(target)} با fs.rmSync ناموفق بود: ${e.code || e.message}`);
+    }
+  }
+  if (process.platform !== 'win32') {
+    spawnSync('rm', ['-rf', target], { stdio: 'inherit' });
+  }
+  if (fs.existsSync(target)) fail(`حذف پوشه ناموفق بود: ${target}`);
+}
+
 /* ------------------------------------------------------------------ */
 /* 1) کپی سورس                                                         */
 /* ------------------------------------------------------------------ */
 
 log(`نسخهٔ برنامه: ${pkg.version} — هدف: win32/x64`);
 fs.mkdirSync(OFFLINE_DIR, { recursive: true });
-fs.rmSync(BUNDLE_DIR, { recursive: true, force: true });
+if (fs.existsSync(BUNDLE_DIR)) removeDir(BUNDLE_DIR);
 fs.mkdirSync(BUNDLE_DIR, { recursive: true });
 
 const filter = (src) => {
@@ -185,7 +204,7 @@ if (!verifyWin64(BUNDLE_DIR, required)) {
 }
 
 // node_modules آزمایشی به بسته راه نمی‌یابد: روی سیستم مقصد از صفر ساخته می‌شود
-fs.rmSync(path.join(BUNDLE_DIR, 'node_modules'), { recursive: true, force: true });
+removeDir(path.join(BUNDLE_DIR, 'node_modules'));
 log('cache آماده است (node_modules آزمایشی حذف شد).');
 
 /* ------------------------------------------------------------------ */

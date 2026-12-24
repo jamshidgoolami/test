@@ -24,6 +24,7 @@ import { createApplication } from './app.js';
 import { createServerRuntime } from './server-lifecycle.js';
 import { createShutdown } from './server-shutdown.js';
 import { installProcessHandlers } from './server-signals.js';
+import { startControlServer } from './control-server.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -105,6 +106,7 @@ export function prepareApplicationData() {
 }
 
 function reportStartupFailure(error) {
+  if (error?.startupHandled) return;
   if (error?.code === 'TLS_STARTUP_FAILED') {
     console.error(`\n  ${error.message}\n`);
     return;
@@ -123,6 +125,7 @@ export async function bootstrap() {
   const tlsState = { enabled: false, files: null };
   let appRuntime = null;
   let shutdownController = null;
+  let controlServer = null;
 
   try {
     prepareApplicationData();
@@ -132,9 +135,24 @@ export async function bootstrap() {
       server: runtime.server,
       appRuntime,
       getRedirectServer: runtime.getRedirectServer,
+      extraClose: () => controlServer?.close(),
     });
     installProcessHandlers({ shutdown: shutdownController.shutdown, server: runtime.server, port: config.port });
     await runtime.start();
+    if (config.controlEnabled) {
+      try {
+        const appAddr = runtime.server.address();
+        controlServer = await startControlServer({
+          shutdown: shutdownController.shutdown,
+          dataDir: config.dataDir,
+          version: APP_VERSION,
+          appPort: appAddr && typeof appAddr === 'object' ? appAddr.port : config.port,
+          onError: (e) => log('warn', `شنوندهٔ کنترل: ${e?.message || e}`),
+        });
+      } catch (e) {
+        log('warn', `راه‌اندازی شنوندهٔ توقف نرم ناموفق بود: ${e?.message || e}`);
+      }
+    }
   } catch (error) {
     reportStartupFailure(error);
     if (shutdownController) {
